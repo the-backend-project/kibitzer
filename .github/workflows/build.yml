@@ -1,0 +1,91 @@
+name: Build
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+# GITHUB_TOKEN reads the backend libraries from GitHub Packages
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  # The tests, against SQL Server, and with Stockfish from apt for AnalyserTest
+  build:
+    runs-on: ubuntu-latest
+    # Fails a hanging build, e.g. a database that doesn't start, rather than waiting for GitHub's limit of 6 hours
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Start test database
+        run: bin/start-mssql.sh
+      - name: Install Stockfish
+        run: sudo apt-get update && sudo apt-get install -y stockfish
+      # Writes a settings.xml with the server github, whose credentials are the token of the job
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: maven
+          server-id: github
+          server-username: GITHUB_ACTOR
+          server-password: GITHUB_TOKEN
+      - name: Build and test
+        run: mvn -B verify -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STOCKFISH_PATH: /usr/games/stockfish
+      # The container is removed when it stops, so its log is shown while it runs
+      - name: Show the database's log
+        if: failure()
+        run: docker logs mssql
+
+  # The native images, built in quick build mode (-Ob), as this job only checks that they run. The engine service is
+  # checked with Stockfish, at a low depth, and without a language model, which CI has no key for.
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: maven
+          server-id: github
+          server-username: GITHUB_ACTOR
+          server-password: GITHUB_TOKEN
+      - name: Build the jars
+        run: mvn -B package -DskipTests -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the native images of the API and the engine service
+        run: docker compose build --build-arg NATIVE_IMAGE_OPTS="-Ob -H:+ReportExceptionStackTraces" migrate engine
+      - name: Run them with their database
+        run: ENGINE_DEPTH=8 docker compose up --detach --no-build
+      - name: Check that it analyses a game
+        run: |
+          for i in $(seq 1 120); do curl -sf localhost:8080/health && break; sleep 1; done
+          location=$(printf '1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0\n' \
+            | curl -sf --data-binary @- -D - -o /dev/null localhost:8080/games | tr -d '\r' | sed -n 's/^location: //Ip')
+          for i in $(seq 1 120); do
+            status=$(curl -sf "localhost:8080$location" | jq -r .status)
+            [ "$status" = Analysed ] && break
+            sleep 1
+          done
+          curl -sf "localhost:8080$location" | jq -e '.engine == "Stockfish 19" and .black.blunders == 1'
+          curl -sf "localhost:8080$location/pgn" | grep -F 'Nf6??'
+      # jq fails if no line is the event
+      - name: Check that it writes its events for monitoring
+        run: |
+          docker compose logs --no-log-prefix api \
+            | jq -Rce 'fromjson? | objects | select(.eventType == "Game analysed" and .severity == "INFO")'
+      - name: Show the logs
+        if: always()
+        run: docker compose logs

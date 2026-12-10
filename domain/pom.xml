@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.github.thxmasj.kibitzer</groupId>
+    <artifactId>kibitzer-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <!-- The games, their analyses and summaries, which the processes share. A library of the application, not a process:
+       no main class and no native image. -->
+  <artifactId>kibitzer-domain</artifactId>
+
+  <properties>
+    <java.module.name>com.github.thxmasj.kibitzer</java.module.name>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <!-- The games answer the requests that create and look them up on the requests of the inbox -->
+      <groupId>com.github.thxmasj.backend</groupId>
+      <artifactId>http-inbox</artifactId>
+    </dependency>
+    <dependency>
+      <!-- A game is analysed by the engine service and summed up by a language model by outbox requests -->
+      <groupId>com.github.thxmasj.backend</groupId>
+      <artifactId>http-outbox</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+</project>

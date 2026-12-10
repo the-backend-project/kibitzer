@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <!-- The parent pom of the backend libraries, so that kibitzer resolves the same versions of the dependencies and
+       plugins as the libraries are built and tested with -->
+  <parent>
+    <groupId>com.github.thxmasj.backend</groupId>
+    <artifactId>backend-parent</artifactId>
+    <version>0.3.0-SNAPSHOT</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>com.github.thxmasj.kibitzer</groupId>
+  <artifactId>kibitzer-parent</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+
+  <modules>
+    <module>domain</module>
+    <module>api</module>
+    <module>engine</module>
+    <module>diagrams</module>
+  </modules>
+
+  <properties>
+    <backend.version>0.3.0-SNAPSHOT</backend.version>
+    <!-- An application, not a library -->
+    <maven.deploy.skip>true</maven.deploy.skip>
+  </properties>
+
+  <!-- The backend libraries are published to GitHub Packages, which needs a token with read:packages also for a public
+       package: see the README -->
+  <repositories>
+    <repository>
+      <id>github</id>
+      <url>https://maven.pkg.github.com/the-backend-project/backend</url>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </repository>
+  </repositories>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>com.github.thxmasj.kibitzer</groupId>
+        <artifactId>kibitzer-domain</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.thxmasj.backend</groupId>
+        <artifactId>http-inbox</artifactId>
+        <version>${backend.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.thxmasj.backend</groupId>
+        <artifactId>http-outbox</artifactId>
+        <version>${backend.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.thxmasj.backend</groupId>
+        <artifactId>database-mssql</artifactId>
+        <version>${backend.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.thxmasj.backend</groupId>
+        <artifactId>diagram</artifactId>
+        <version>${backend.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <!-- A process is built into a native image from its jar, which finds its dependencies in lib/ -->
+          <artifactId>maven-dependency-plugin</artifactId>
+          <executions>
+            <execution>
+              <id>copy-dependencies</id>
+              <phase>package</phase>
+              <goals>
+                <goal>copy-dependencies</goal>
+              </goals>
+              <configuration>
+                <includeScope>runtime</includeScope>
+                <outputDirectory>${project.build.directory}/lib</outputDirectory>
+              </configuration>
+            </execution>
+          </executions>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+  </build>
+
+</project>

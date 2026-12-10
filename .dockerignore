@@ -1,0 +1,6 @@
+# The images are built from the jars that `mvn package` builds, and nothing else
+*
+!api/target/kibitzer-api.jar
+!api/target/lib
+!engine/target/kibitzer-engine.jar
+!engine/target/lib
