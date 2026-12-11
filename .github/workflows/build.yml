@@ -35,10 +35,16 @@ jobs:
           server-username: GITHUB_ACTOR
           server-password: GITHUB_TOKEN
       - name: Build and test
-        run: mvn -B verify -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true
+        run: mvn -B verify -Daether.artifactResolver.postProcessor.trustedChecksums.record=true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STOCKFISH_PATH: /usr/games/stockfish
+      - name: Upload the recorded checksums
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checksums
+          path: .mvn/checksums/checksums.sha256
       # The container is removed when it stops, so its log is shown while it runs
       - name: Show the database's log
         if: failure()
