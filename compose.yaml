@@ -52,7 +52,7 @@ services:
   migrate:
     build:
       context: .
-      dockerfile: api/Dockerfile
+      dockerfile: modules/api/Dockerfile
     image: kibitzer-api
     command: migrate
     depends_on:
@@ -67,7 +67,7 @@ services:
   engine:
     build:
       context: .
-      dockerfile: engine/Dockerfile
+      dockerfile: modules/engine/Dockerfile
     image: kibitzer-engine
     environment:
       ENGINE_DEPTH: ${ENGINE_DEPTH:-18}

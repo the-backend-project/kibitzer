@@ -15,10 +15,12 @@ Kibitzer is made of a module for its domain and a module for each of its process
 [apps of the backend project](https://the-backend-project.github.io/backend/apps/#modules-of-an-app) are. Each process is a native image of its own.
 
 ```
-domain/    kibitzer-domain: the games, their analyses and summaries, a library without a main class
-api/       kibitzer-api: native image of the API, the routes of its requests to the games, and the migration
-engine/    kibitzer-engine: native image of the engine service, which analyses the games with Stockfish
-diagrams/  kibitzer-diagrams: draws the diagrams below into docs/images, run by bin/draw-diagrams.sh
+modules/
+  domain/      kibitzer-domain: the games, their analyses and summaries, a library without a main class
+  api/         kibitzer-api: native image of the API, the routes of its requests to the games, and the migration
+  engine/      kibitzer-engine: native image of the engine service, which analyses the games with Stockfish
+  tools/
+    diagrams/  kibitzer-diagrams: draws the diagrams below into docs/images, run by bin/draw-diagrams.sh
 ```
 
 - **The API**, `kibitzer-api`, with the state machine and its database, takes the games and answers lookups. The
@@ -201,8 +203,8 @@ docker compose up --build
 The images can also be built alone, from the repository root, after `mvn package`:
 
 ```shell
-docker build -f api/Dockerfile -t kibitzer-api .
-docker build -f engine/Dockerfile -t kibitzer-engine .
+docker build -f modules/api/Dockerfile -t kibitzer-api .
+docker build -f modules/engine/Dockerfile -t kibitzer-engine .
 ```
 
 `--build-arg NATIVE_IMAGE_OPTS=-Ob` builds a less optimized image quicker.
