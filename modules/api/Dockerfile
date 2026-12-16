@@ -3,14 +3,14 @@
 # README), then the image from the repository root:
 #
 #   mvn package -DskipTests
-#   docker build -f api/Dockerfile -t kibitzer-api .
+#   docker build -f modules/api/Dockerfile -t kibitzer-api .
 
 # GraalVM Community 25 (multi-arch index digest), the Java version the backend libraries target.
 FROM ghcr.io/graalvm/native-image-community:25i5-25.0.5.0.3-ol10@sha256:2800b5bd11cbb9bf11c92591d05ea37d9a735522bdc0e86827302d998843ad79 AS build
 
 WORKDIR /src
-COPY api/target/kibitzer-api.jar api/target/
-COPY api/target/lib api/target/lib
+COPY modules/api/target/kibitzer-api.jar modules/api/target/
+COPY modules/api/target/lib modules/api/target/lib
 
 # NATIVE_IMAGE_OPTS passes extra options to native-image. CI sets it to -Ob (quick build mode), which builds faster
 # but optimizes less, as it only checks that the image runs.
@@ -25,7 +25,7 @@ RUN mkdir -p /rootfs \
       --static-nolibc \
       -march=compatibility \
       -o /rootfs/kibitzer-api \
-      -jar api/target/kibitzer-api.jar \
+      -jar modules/api/target/kibitzer-api.jar \
  && ldd /rootfs/kibitzer-api | grep -o '/[^ ]*' | xargs -I{} cp --parents -L {} /rootfs \
  && mkdir -m 1777 /rootfs/tmp
 

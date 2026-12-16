@@ -19,10 +19,7 @@
   <packaging>pom</packaging>
 
   <modules>
-    <module>domain</module>
-    <module>api</module>
-    <module>engine</module>
-    <module>diagrams</module>
+    <module>modules</module>
   </modules>
 
   <properties>

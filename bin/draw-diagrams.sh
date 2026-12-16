@@ -4,4 +4,4 @@
 set -e
 cd "$(dirname "$0")/.."
 mvn -B -q package -am -pl :kibitzer-diagrams -DskipTests "$@"
-java -jar diagrams/target/kibitzer-diagrams.jar
+java -jar modules/tools/diagrams/target/kibitzer-diagrams.jar
