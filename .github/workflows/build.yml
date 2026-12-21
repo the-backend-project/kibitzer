@@ -87,7 +87,7 @@ jobs:
       - name: Check that it writes its events for monitoring
         run: |
           docker compose logs --no-log-prefix api \
-            | jq -Rce 'fromjson? | objects | select(.eventType == "Game analysed" and .severity == "INFO")'
+            | jq -Rce 'fromjson? | objects | select(.eventType == "Game analysed only" and .severity == "INFO")'
       - name: Show the logs
         if: always()
         run: docker compose logs
