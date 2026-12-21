@@ -29,7 +29,9 @@ import tools.jackson.databind.JsonNode;
 /// - `openai`: the Chat Completions API of OpenAI, which models run locally also offer, e.g. by Ollama, llama.cpp,
 ///   LM Studio or vLLM, and many providers online.
 ///
-/// The API key isn't in the requests, which are stored in the event log, but added by the HTTP client of the outbox.
+/// The API key isn't in the requests, which are stored in the event log, but added by the HTTP client of the outbox:
+/// the key of the model configured as each request is sent, and the key of a user, which a request has sealed in the
+/// header [#CredentialsHeader], opened as it is sent.
 ///
 /// @param api       the API, `anthropic` or `openai`
 /// @param uri       the base URI of the API, e.g. `https://api.anthropic.com` or `http://localhost:11434/v1`
@@ -41,6 +43,9 @@ public record LanguageModel(String api, URI uri, String model, String apiKey, St
 
   public static final String Anthropic = "anthropic";
   public static final String OpenAi = "openai";
+  /// The header of a request with the credentials of a user's model, sealed by the API, which the HTTP client of the
+  /// outbox replaces with the headers of the credentials as it sends the request
+  public static final String CredentialsHeader = "Kibitzer-Credentials";
 
   /// The summary of a game
   ///
@@ -56,6 +61,11 @@ public record LanguageModel(String api, URI uri, String model, String apiKey, St
 
   /// The headers the HTTP client adds to every request, with the API key, which are not stored
   public Headers credentials() {
+    return credentials(api, apiKey);
+  }
+
+  /// The headers of the credentials of an API with the key, or none if the key is null
+  public static Headers credentials(String api, String apiKey) {
     if (apiKey == null)
       return Headers.of();
     return api.equals(Anthropic) ? Headers.of("x-api-key", apiKey) : Headers.of("Authorization", "Bearer " + apiKey);
@@ -99,8 +109,8 @@ public record LanguageModel(String api, URI uri, String model, String apiKey, St
     return URI.create(base.endsWith("/") ? base + path : base + "/" + path);
   }
 
-  /// The summary of a successful response, or why the response is invalid
-  Validated<Summary> parse(HttpResponse<byte[]> response) {
+  /// The summary of a successful response of either API, told apart by their content, or why the response is invalid
+  static Validated<Summary> parse(HttpResponse<byte[]> response) {
     if (response.statusCode() != 200)
       return invalid("Status " + response.statusCode());
     if (response.body() == null)
@@ -111,8 +121,8 @@ public record LanguageModel(String api, URI uri, String model, String apiKey, St
     } catch (JacksonException e) {
       return invalid("Not JSON: " + e.getOriginalMessage());
     }
-    String responseModel = json.path("model").asString(model);
-    if (api.equals(Anthropic)) {
+    String responseModel = json.path("model").asString(null);
+    if (!json.has("choices")) {
       String stopReason = json.path("stop_reason").asString(null);
       String text = "";
       for (JsonNode block : json.path("content"))
