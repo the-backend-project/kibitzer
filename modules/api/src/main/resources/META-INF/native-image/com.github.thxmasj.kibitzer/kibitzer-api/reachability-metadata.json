@@ -1,0 +1,11 @@
+{
+  "resources": [
+    {
+      "module": "com.github.thxmasj.kibitzer.api",
+      "glob": "com/github/thxmasj/kibitzer/api/index.html"
+    },
+    {
+      "glob": "com/github/thxmasj/kibitzer/api/index.html"
+    }
+  ]
+}
