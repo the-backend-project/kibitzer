@@ -18,7 +18,8 @@ import java.time.Duration;
 import reactor.core.publisher.Mono;
 
 /// The API of kibitzer: a game posted in PGN is analysed and annotated by the engine service, and then summed up by a
-/// language model, run locally or online, with what was good, what was bad and what to improve.
+/// language model, run locally or online, with what was good, what was bad and what to improve. Its page, at `/`, is a
+/// GUI for it.
 ///
 /// Usage:
 ///
@@ -35,10 +36,12 @@ public final class Kibitzer {
     switch (args.length == 0 ? "serve" : args[0]) {
       case "serve" -> {
         Config config = Config.fromEnvironment(System.getenv());
+        Sealer sealer = sealer(config);
+        Games games = games(config, sealer);
         // The state machine runs the entity types of the same inbox the listener is given
-        HttpInbox inbox = Api.inbox(games(config));
+        HttpInbox inbox = Api.inbox(games, sealer);
         StateMachine stateMachine = stateMachine(config, inbox);
-        HttpServer.Listening server = serve(stateMachine, inbox, config.port());
+        HttpServer.Listening server = serve(stateMachine, inbox, new Page(config.model(), games.providers()), config.port());
         System.out.println("Listening on port " + server.port() + " after " + Duration.ofNanos(System.nanoTime() - t0).toMillis() + " ms");
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
           server.close(Duration.ofSeconds(10));
@@ -73,17 +76,30 @@ public final class Kibitzer {
         .block();
   }
 
-  static Games games(Config config) {
+  /// The sealer of the credentials of the users' models, with the key configured, or else a random one, which can't
+  /// open them once the process stops
+  static Sealer sealer(Config config) {
+    if (config.credentialsKey() != null)
+      return Sealer.of(config.credentialsKey());
+    if (!config.providers().isEmpty())
+      System.out.println("CREDENTIALS_KEY is not set: the summaries of the models users choose fail if they are not sent before the process stops");
+    return Sealer.random();
+  }
+
+  static Games games(Config config, Sealer sealer) {
     if (config.engine() == null)
       throw new IllegalArgumentException("Environment variable ENGINE_URL is required");
     var model = config.model();
     return new Games(
         config.engine(),
         config.analysisTimeout(),
-        new Forwarder(config.analysisTimeout(), Headers.of()),
+        new Forwarder(config.analysisTimeout(), Headers.of(), null),
         model,
+        config.providers(),
+        config.language(),
+        config.maxTokens(),
         config.summaryTimeout(),
-        model != null ? new Forwarder(config.summaryTimeout(), model.credentials()) : null
+        new Forwarder(config.summaryTimeout(), model != null ? model.credentials() : Headers.of(), sealer)
     );
   }
 
@@ -100,11 +116,14 @@ public final class Kibitzer {
     );
   }
 
-  static HttpServer.Listening serve(StateMachine stateMachine, HttpInbox inbox, int port) {
+  static HttpServer.Listening serve(StateMachine stateMachine, HttpInbox inbox, Page page, int port) {
     return new NettyHttpServer(stateMachine, inbox)
-        .filter((request, next) -> request.method() == Method.GET && request.uri().getPath().equals("/health")
-            ? Mono.just(new HttpResponse<>(200, "OK", Headers.of("Content-Type", "text/plain"), "OK".getBytes(StandardCharsets.UTF_8)))
-            : next.apply(request))
+        .filter((request, next) -> {
+          if (request.method() == Method.GET && request.uri().getPath().equals("/health"))
+            return Mono.just(new HttpResponse<>(200, "OK", Headers.of("Content-Type", "text/plain"), "OK".getBytes(StandardCharsets.UTF_8)));
+          HttpResponse<byte[]> response = page.respond(request);
+          return response != null ? Mono.just(response) : next.apply(request);
+        })
         .listen(port);
   }
 

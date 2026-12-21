@@ -25,7 +25,19 @@
       "allDeclaredConstructors": true
     },
     {
+      "type": "com.github.thxmasj.kibitzer.Games$ModelChoice",
+      "allDeclaredFields": true,
+      "allDeclaredMethods": true,
+      "allDeclaredConstructors": true
+    },
+    {
       "type": "com.github.thxmasj.kibitzer.Games$Report",
+      "allDeclaredFields": true,
+      "allDeclaredMethods": true,
+      "allDeclaredConstructors": true
+    },
+    {
+      "type": "com.github.thxmasj.kibitzer.Games$Submission",
       "allDeclaredFields": true,
       "allDeclaredMethods": true,
       "allDeclaredConstructors": true

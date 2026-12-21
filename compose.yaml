@@ -4,7 +4,7 @@
 #   mvn package -DskipTests
 #   docker compose up --build
 #
-# and post a game:
+# and open http://localhost:8080 to paste or upload a game, or post one:
 #
 #   curl -i --data-binary @game.pgn http://localhost:8080/games
 #
@@ -17,6 +17,11 @@
 # Ollama listen on it):
 #
 #   export LLM_API=openai LLM_URL=http://host.docker.internal:11434/v1 LLM_MODEL=qwen3:14b
+#
+# A user may also choose a model of Anthropic, OpenAI or Gemini with a key of their own, on the page. The keys are
+# sealed with CREDENTIALS_KEY, or with a random key of the process if it isn't set, e.g.:
+#
+#   export CREDENTIALS_KEY=$(openssl rand -base64 32)
 #
 # The passwords are for local use only.
 
@@ -92,3 +97,5 @@ services:
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       SUMMARY_LANGUAGE: ${SUMMARY_LANGUAGE:-English}
+      USER_LLM_PROVIDERS: ${USER_LLM_PROVIDERS:-}
+      CREDENTIALS_KEY: ${CREDENTIALS_KEY:-}
