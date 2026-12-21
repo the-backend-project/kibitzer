@@ -1,9 +1,9 @@
 package com.github.thxmasj.kibitzer.api;
 
 import com.github.thxmasj.backend.http.Headers;
-import com.github.thxmasj.backend.http.HttpClient;
 import com.github.thxmasj.backend.http.HttpRequest;
 import com.github.thxmasj.backend.http.HttpResponse;
+import com.github.thxmasj.backend.http.outbox.HttpClient;
 import java.net.ConnectException;
 import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest.BodyPublishers;
@@ -38,7 +38,7 @@ final class Forwarder implements HttpClient {
   }
 
   @Override
-  public Mono<HttpResponse<byte[]>> exchange(HttpRequest<byte[]> message) {
+  public Mono<HttpResponse<byte[]>> exchange(HttpRequest<byte[]> message, Duration maxWait) {
     var request = java.net.http.HttpRequest.newBuilder(message.uri()).timeout(timeout);
     message.headers().forEach((name, value) -> {
       if (!restrictedHeaders.contains(name.toLowerCase()))

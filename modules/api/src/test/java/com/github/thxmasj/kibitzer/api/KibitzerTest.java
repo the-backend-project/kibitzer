@@ -9,6 +9,7 @@ import com.github.thxmasj.kibitzer.Analysis.Side;
 import com.github.thxmasj.backend.core.DataType;
 import com.github.thxmasj.backend.core.StateMachine;
 import com.github.thxmasj.backend.http.inbox.HttpInbox;
+import com.github.thxmasj.backend.http.inbox.HttpServer.Listening;
 import com.github.thxmasj.kibitzer.Analysis;
 import com.github.thxmasj.kibitzer.Pgn;
 import com.sun.net.httpserver.HttpExchange;
@@ -29,7 +30,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import reactor.netty.DisposableServer;
 import tools.jackson.databind.JsonNode;
 
 /// Runs the API against the test database, the way it is deployed: migrate as admin, then serve as an ordinary
@@ -47,7 +47,7 @@ public class KibitzerTest {
   private static final List<String> modelAuthorizations = new CopyOnWriteArrayList<>();
   private static HttpServer stubs;
   private static StateMachine stateMachine;
-  private static DisposableServer server;
+  private static Listening server;
 
   @BeforeAll
   public static void setUp() throws IOException {
@@ -65,7 +65,7 @@ public class KibitzerTest {
   @AfterAll
   public static void tearDown() throws Exception {
     if (server != null)
-      server.disposeNow();
+      server.close();
     if (stateMachine != null)
       stateMachine.close();
     stubs.stop(0);

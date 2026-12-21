@@ -22,15 +22,15 @@ import com.github.thxmasj.backend.core.State;
 import com.github.thxmasj.backend.core.TransitionModel;
 import com.github.thxmasj.backend.core.Validated;
 import com.github.thxmasj.backend.http.Headers;
-import com.github.thxmasj.backend.http.HttpClient;
 import com.github.thxmasj.backend.http.HttpRequest;
 import com.github.thxmasj.backend.http.HttpRequest.Method;
 import com.github.thxmasj.backend.http.HttpResponse;
 import com.github.thxmasj.backend.http.inbox.ResponseEventType;
-import com.github.thxmasj.backend.http.outbox.AtLeastOnce;
-import com.github.thxmasj.backend.http.outbox.AtLeastOnceDispatcher;
-import com.github.thxmasj.backend.http.outbox.DispatchContext;
-import com.github.thxmasj.backend.http.outbox.HttpOutboxRequest;
+import com.github.thxmasj.backend.http.outbox.HttpClient;
+import com.github.thxmasj.backend.http.outbox.HttpOutbox;
+import com.github.thxmasj.backend.transport.outbox.AtLeastOnce;
+import com.github.thxmasj.backend.transport.outbox.AtLeastOnceDispatcher;
+import com.github.thxmasj.backend.transport.outbox.DispatchContext;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -130,8 +130,8 @@ public final class Games {
   );
 
   private final EntityType entityType;
-  private final AtLeastOnceDispatcher<String, String> analyses;
-  private final AtLeastOnceDispatcher<Analysis, String> summaries;
+  private final AtLeastOnceDispatcher<String, HttpRequest<String>> analyses;
+  private final AtLeastOnceDispatcher<Analysis, HttpRequest<String>> summaries;
 
   /// @param engine          the base URI of the engine service
   /// @param analysisTimeout the longest an analysis may take, after which it is sent again
@@ -141,7 +141,7 @@ public final class Games {
   /// @param modelClient     the HTTP client the summaries are requested with, with the credentials of the model
   public Games(URI engine, Duration analysisTimeout, HttpClient engineClient, LanguageModel model, Duration summaryTimeout, HttpClient modelClient) {
     this.entityType = EntityType.of("Game", Id, () -> transitions(model != null));
-    AtLeastOnce<String> analysis = HttpOutboxRequest.atLeastOnce()
+    AtLeastOnce<HttpRequest<String>> analysis = HttpOutbox.atLeastOnce()
         .requestPayloadType(DataType.string())
         .responsePayloadType(DataType.json(Analysis.class))
         .forwarder(engineClient)
@@ -162,7 +162,7 @@ public final class Games {
         (String pgn) -> HttpRequest.create(Method.POST, resolve(engine, "analyses"), Headers.of("Content-Type", "application/x-chess-pgn"), pgn)
     );
     if (model != null) {
-      AtLeastOnce<String> summary = HttpOutboxRequest.atLeastOnce()
+      AtLeastOnce<HttpRequest<String>> summary = HttpOutbox.atLeastOnce()
           .requestPayloadType(DataType.string())
           .responsePayloadType(DataType.json(Summary.class))
           .forwarder(modelClient)
