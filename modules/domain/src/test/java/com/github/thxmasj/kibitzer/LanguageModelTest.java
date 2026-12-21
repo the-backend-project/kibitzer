@@ -40,17 +40,30 @@ public class LanguageModelTest {
 
   @Test
   public void theTextOfTheResponseIsTheSummary() {
-    var model = new LanguageModel(LanguageModel.Anthropic, URI.create("https://api.anthropic.com"), "claude-opus-5-5", "k", "English", 100);
-    assertThat(model.parse(response(200, """
+    assertThat(LanguageModel.parse(response(200, """
         {"model": "claude-opus-5-5", "stop_reason": "end_turn",
          "content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": "A fine game."}]}
         """)).validValue()).isEqualTo(new Summary("claude-opus-5-5", "A fine game.", "end_turn"));
-    assertThat(model.parse(response(200, """
+    assertThat(LanguageModel.parse(response(200, """
         {"model": "claude-opus-5-5", "stop_reason": "refusal", "content": []}
         """)).validValue().text()).isEqualTo("The model declined to sum up the game.");
-    assertThat(model.parse(response(529, "{}")).isInvalid()).isTrue();
+    assertThat(LanguageModel.parse(response(529, "{}")).isInvalid()).isTrue();
     assertThat(LanguageModel.isTransient(529)).isTrue();
     assertThat(LanguageModel.isTransient(401)).isFalse();
+  }
+
+  @Test
+  public void theResponseOfTheChatCompletionsApiIsToldByItsChoices() {
+    assertThat(LanguageModel.parse(response(200, """
+        {"model": "gemini-x", "choices": [{"message": {"content": "<think>Hm.</think> Good."}, "finish_reason": "stop"}]}
+        """)).validValue()).isEqualTo(new Summary("gemini-x", "Good.", "stop"));
+  }
+
+  @Test
+  public void theKeyOfAUserIsSentAsTheApiOfTheProviderWantsIt() {
+    assertThat(LanguageModel.credentials(Provider.Anthropic.api(), "k")).isEqualTo(Headers.of("x-api-key", "k"));
+    assertThat(LanguageModel.credentials(Provider.Gemini.api(), "k")).isEqualTo(Headers.of("Authorization", "Bearer k"));
+    assertThat(LanguageModel.credentials(Provider.OpenAi.api(), null)).isEqualTo(Headers.of());
   }
 
   private static HttpResponse<byte[]> response(int status, String body) {

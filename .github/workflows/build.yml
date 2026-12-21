@@ -74,11 +74,13 @@ jobs:
           done
           curl -sf "localhost:8080$location" | jq -e '.engine == "Stockfish 19" and .black.blunders == 1'
           curl -sf "localhost:8080$location/pgn" | grep -F 'Nf6??'
+          curl -sf localhost:8080/ | grep -F '<title>Kibitzer</title>'
+          curl -sf localhost:8080/models | jq -e '.configured == null and (.providers | length) == 3'
       # jq fails if no line is the event
       - name: Check that it writes its events for monitoring
         run: |
           docker compose logs --no-log-prefix api \
-            | jq -Rce 'fromjson? | objects | select(.eventType == "Game analysed" and .severity == "INFO")'
+            | jq -Rce 'fromjson? | objects | select(.eventType == "Game analysed only" and .severity == "INFO")'
       - name: Show the logs
         if: always()
         run: docker compose logs

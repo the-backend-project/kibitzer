@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.thxmasj.backend.http.Headers;
+import com.github.thxmasj.kibitzer.Provider;
 import java.net.URI;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,16 @@ public class ConfigTest {
   @Test
   public void withoutAnApiTheGamesAreNotSummedUp() {
     assertThat(Config.model(Map.of())).isNull();
+  }
+
+  @Test
+  public void usersMayChooseAModelOfEveryProviderUnlessConfiguredOtherwise() {
+    assertThat(Config.providers(Map.of()).keySet()).containsExactly(Provider.Anthropic, Provider.OpenAi, Provider.Gemini);
+    assertThat(Config.providers(Map.of("USER_LLM_PROVIDERS", "gemini, anthropic")))
+        .containsExactly(Map.entry(Provider.Gemini, Provider.Gemini.uri()), Map.entry(Provider.Anthropic, Provider.Anthropic.uri()));
+    assertThat(Config.providers(Map.of("USER_LLM_PROVIDERS", "none"))).isEmpty();
+    assertThatThrownBy(() -> Config.providers(Map.of("USER_LLM_PROVIDERS", "elsewhere")))
+        .hasMessage("Environment variable USER_LLM_PROVIDERS has an unknown provider: elsewhere");
   }
 
 }

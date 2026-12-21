@@ -1,9 +1,10 @@
 package com.github.thxmasj.kibitzer.api;
 
 import com.github.thxmasj.backend.http.Headers;
-import com.github.thxmasj.backend.http.HttpClient;
 import com.github.thxmasj.backend.http.HttpRequest;
 import com.github.thxmasj.backend.http.HttpResponse;
+import com.github.thxmasj.backend.http.outbox.HttpClient;
+import com.github.thxmasj.kibitzer.LanguageModel;
 import java.net.ConnectException;
 import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest.BodyPublishers;
@@ -16,7 +17,8 @@ import reactor.core.publisher.Mono;
 
 /// The HTTP client of the outboxes, the client of the JDK with a timeout as long as an analysis or a summary may
 /// take, which the `JdkHttpClient` of the library doesn't have, and the headers of the credentials of the language
-/// model, which are added as the requests are sent, so that they are not stored with them.
+/// model, which are added as the requests are sent, so that they are not stored with them: those of the model
+/// configured, or those of a user's model, which the request has sealed in [LanguageModel#CredentialsHeader].
 final class Forwarder implements HttpClient {
 
   private static final Duration connectTimeout = Duration.ofSeconds(10);
@@ -26,10 +28,14 @@ final class Forwarder implements HttpClient {
   private final java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder().connectTimeout(connectTimeout).build();
   private final Duration timeout;
   private final Headers credentials;
+  private final Sealer sealer;
 
-  Forwarder(Duration timeout, Headers credentials) {
+  /// @param credentials the headers of the credentials added to every request without sealed ones
+  /// @param sealer      opens the sealed credentials of a request, or null if no request has them
+  Forwarder(Duration timeout, Headers credentials, Sealer sealer) {
     this.timeout = timeout;
     this.credentials = credentials;
+    this.sealer = sealer;
   }
 
   @Override
@@ -38,13 +44,25 @@ final class Forwarder implements HttpClient {
   }
 
   @Override
-  public Mono<HttpResponse<byte[]>> exchange(HttpRequest<byte[]> message) {
+  public Mono<HttpResponse<byte[]>> exchange(HttpRequest<byte[]> message, Duration maxWait) {
+    // The credentials of a user's model are sent instead of those configured, never with them
+    Headers added = credentials;
+    String sealed = message.headerValue(LanguageModel.CredentialsHeader);
+    if (sealed != null) {
+      if (sealer == null)
+        return Mono.error(new IllegalStateException("The request has sealed credentials, which this client can't open"));
+      try {
+        added = sealer.open(sealed);
+      } catch (IllegalArgumentException e) {
+        return Mono.error(e);
+      }
+    }
     var request = java.net.http.HttpRequest.newBuilder(message.uri()).timeout(timeout);
     message.headers().forEach((name, value) -> {
-      if (!restrictedHeaders.contains(name.toLowerCase()))
+      if (!restrictedHeaders.contains(name.toLowerCase()) && !name.equalsIgnoreCase(LanguageModel.CredentialsHeader))
         request.header(name, value);
     });
-    credentials.forEach(request::header);
+    added.forEach(request::header);
     byte[] body = message.body();
     request.method(message.method().name(), body != null ? BodyPublishers.ofByteArray(body) : BodyPublishers.noBody());
     return Mono.fromFuture(() -> client.sendAsync(request.build(), BodyHandlers.ofByteArray()))

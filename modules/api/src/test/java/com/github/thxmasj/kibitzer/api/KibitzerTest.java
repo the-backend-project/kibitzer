@@ -8,9 +8,13 @@ import com.github.thxmasj.kibitzer.Analysis.Move;
 import com.github.thxmasj.kibitzer.Analysis.Side;
 import com.github.thxmasj.backend.core.DataType;
 import com.github.thxmasj.backend.core.StateMachine;
+import com.github.thxmasj.backend.core.database.DataSourceBuilder;
+import com.github.thxmasj.backend.database.mssql.MssqlDatabase;
 import com.github.thxmasj.backend.http.inbox.HttpInbox;
+import com.github.thxmasj.backend.http.inbox.HttpServer.Listening;
 import com.github.thxmasj.kibitzer.Analysis;
 import com.github.thxmasj.kibitzer.Pgn;
+import com.github.thxmasj.kibitzer.Provider;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -29,11 +33,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import reactor.netty.DisposableServer;
 import tools.jackson.databind.JsonNode;
 
 /// Runs the API against the test database, the way it is deployed: migrate as admin, then serve as an ordinary
-/// login, with stubs of the engine service and of a language model with the Chat Completions API, as run locally
+/// login, with stubs of the engine service, of a language model with the Chat Completions API, as run locally, and of
+/// a provider a user chooses a model of with a key of their own
 public class KibitzerTest {
 
   private static final String schema = UUID.randomUUID().toString();
@@ -45,27 +49,33 @@ public class KibitzerTest {
       """;
   private static final List<String> modelRequests = new CopyOnWriteArrayList<>();
   private static final List<String> modelAuthorizations = new CopyOnWriteArrayList<>();
+  private static final List<String> providerRequests = new CopyOnWriteArrayList<>();
+  private static final List<String> providerAuthorizations = new CopyOnWriteArrayList<>();
   private static HttpServer stubs;
   private static StateMachine stateMachine;
-  private static DisposableServer server;
+  private static Listening server;
+  private static Config config;
 
   @BeforeAll
   public static void setUp() throws IOException {
     stubs = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
     stubs.createContext("/engine/analyses", KibitzerTest::engine);
     stubs.createContext("/model/chat/completions", KibitzerTest::model);
+    stubs.createContext("/provider/chat/completions", KibitzerTest::provider);
     stubs.start();
     Kibitzer.migrate(config("testadmin", "Please_hide_me_too!"));
-    Config config = config("testlogin", "Please_hide_me!");
-    HttpInbox inbox = Api.inbox(Kibitzer.games(config));
+    config = config("testlogin", "Please_hide_me!");
+    Sealer sealer = Kibitzer.sealer(config);
+    var games = Kibitzer.games(config, sealer);
+    HttpInbox inbox = Api.inbox(games, sealer);
     stateMachine = Kibitzer.stateMachine(config, inbox);
-    server = Kibitzer.serve(stateMachine, inbox, config.port());
+    server = Kibitzer.serve(stateMachine, inbox, new Page(config.model(), games.providers()), config.port());
   }
 
   @AfterAll
   public static void tearDown() throws Exception {
     if (server != null)
-      server.disposeNow();
+      server.close();
     if (stateMachine != null)
       stateMachine.close();
     stubs.stop(0);
@@ -93,7 +103,10 @@ public class KibitzerTest {
         "LLM_API_KEY", "local-key",
         "SUMMARY_LANGUAGE", "Norwegian"
     ));
-    return Config.fromEnvironment(env);
+    Config c = Config.fromEnvironment(env);
+    // Gemini, as a user may choose it, at the stub
+    return new Config(c.port(), c.database(), c.schema(), c.role(), c.engine(), c.analysisTimeout(), c.model(),
+        Map.of(Provider.Gemini, URI.create(stubUri + "/provider")), c.language(), c.maxTokens(), c.summaryTimeout(), c.credentialsKey());
   }
 
   /// The engine service, which refuses a game with the illegal move Ke3, and analyses any other as the scholar's mate
@@ -124,6 +137,17 @@ public class KibitzerTest {
         {"model": "local-model", "choices": [{"message": {"role": "assistant",
         "content": "<think>Hmm.</think>\\n**Oversikt**: Svart overså matt."}, "finish_reason": "stop"}]}
         """);
+  }
+
+  /// A provider online, with the Chat Completions API, which a user chooses a model of
+  private static void provider(HttpExchange exchange) throws IOException {
+    providerRequests.add(new String(exchange.getRequestBody().readAllBytes(), UTF_8));
+    providerAuthorizations.add(exchange.getRequestHeaders().getFirst("Authorization"));
+    boolean sealed = exchange.getRequestHeaders().containsKey("Kibitzer-Credentials");
+    respond(exchange, 200, """
+        {"model": "gemini-test", "choices": [{"message": {"role": "assistant",
+        "content": "%s"}, "finish_reason": "stop"}]}
+        """.formatted(sealed ? "Sealed credentials were sent" : "A summary by Gemini"));
   }
 
   private static void respond(HttpExchange exchange, int status, String body) throws IOException {
@@ -160,6 +184,73 @@ public class KibitzerTest {
     assertThat(pgn.statusCode()).isEqualTo(200);
     assertThat(pgn.headers().firstValue("Content-Type")).hasValue("application/x-chess-pgn;charset=UTF-8");
     assertThat(pgn.body()).contains("Nf6??");
+  }
+
+  @Test
+  public void whenAGameChoosesAModelOfAProviderThenItIsSummedUpWithTheUsersKey() throws Exception {
+    HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/games"))
+        .header("Content-Type", "application/x-chess-pgn")
+        .header("LLM-Provider", "gemini")
+        .header("LLM-Model", "gemini-test")
+        .header("LLM-API-Key", "the-users-key")
+        .POST(BodyPublishers.ofString(game.replace("Victim", "Gemini user")))
+        .build());
+    assertThat(response.statusCode()).isEqualTo(202);
+    JsonNode report = await(response.headers().firstValue("Location").orElseThrow(), "Summarised");
+    assertThat(report.path("summary").asString()).isEqualTo("A summary by Gemini");
+    assertThat(report.path("summaryModel").asString()).isEqualTo("gemini-test");
+    assertThat(report.toString()).doesNotContain("the-users-key");
+
+    // The user's key is sent to the provider only, instead of the key configured
+    String request = providerRequests.stream().filter(r -> r.contains("Gemini user")).findFirst().orElseThrow();
+    assertThat(request).contains("\"model\":\"gemini-test\"").contains("in Norwegian").doesNotContain("the-users-key");
+    assertThat(providerAuthorizations).containsOnly("Bearer the-users-key");
+    assertThat(modelAuthorizations).doesNotContain("Bearer the-users-key");
+    assertThat(modelRequests).noneMatch(r -> r.contains("Gemini user"));
+
+    // The key is masked in the request stored, and sealed in the game and the request of the summary
+    String stored = storedData();
+    assertThat(stored).contains("LLM-API-Key").contains("gemini-test").doesNotContain("the-users-key");
+  }
+
+  /// All the data of the events and triggers stored, as text
+  private static String storedData() throws Exception {
+    var data = new StringBuilder();
+    var dataSource = new DataSourceBuilder(new MssqlDatabase(), config.database()).build();
+    try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+      for (String table : List.of("Event", "DelayedTrigger")) {
+        try (var rows = statement.executeQuery("SELECT Data FROM [" + schema + "].[" + table + "]")) {
+          while (rows.next()) {
+            byte[] bytes = rows.getBytes(1);
+            if (bytes != null)
+              data.append(new String(bytes, UTF_8)).append('\n');
+          }
+        }
+      }
+    }
+    return data.toString();
+  }
+
+  @Test
+  public void whenAGameChoosesAProviderNotOfferedThenBadRequest() throws Exception {
+    HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/games"))
+        .header("LLM-Provider", "anthropic")
+        .header("LLM-API-Key", "k")
+        .POST(BodyPublishers.ofString(game))
+        .build());
+    assertThat(response.statusCode()).isEqualTo(400);
+  }
+
+  @Test
+  public void whenGetTheRootThenThePage() throws Exception {
+    HttpResponse<String> page = get("/");
+    assertThat(page.statusCode()).isEqualTo(200);
+    assertThat(page.headers().firstValue("Content-Type")).hasValue("text/html;charset=UTF-8");
+    assertThat(page.body()).contains("<title>Kibitzer</title>");
+    JsonNode models = DataType.objectMapper.readTree(get("/models").body());
+    assertThat(models.path("configured").path("model").asString()).isEqualTo("local-model");
+    assertThat(models.path("providers").path(0).path("id").asString()).isEqualTo("gemini");
+    assertThat(models.path("providers").size()).isEqualTo(1);
   }
 
   @Test

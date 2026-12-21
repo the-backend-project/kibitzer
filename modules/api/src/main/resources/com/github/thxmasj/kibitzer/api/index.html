@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kibitzer</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f6f3; --panel: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e2e0da;
+    --accent: #2f6f4f; --accent-text: #ffffff; --error: #b3261e;
+    --inaccuracy: #b7791f; --mistake: #c05621; --blunder: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161617; --panel: #1f1f21; --text: #ececee; --muted: #9a9aa0; --line: #333336;
+      --accent: #5fae86; --accent-text: #0c1f15; --error: #f2817a;
+      --inaccuracy: #e3b341; --mistake: #f0883e; --blunder: #f2817a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  textarea, input[type=text], input[type=password], select {
+    width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
+  }
+  textarea { min-height: 180px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; resize: vertical; }
+  textarea.drop { outline: 2px dashed var(--accent); }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex: 1 1 200px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+  .choice { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; font-weight: normal; margin: 0; }
+  .choice input { margin-top: 4px; }
+  #own { margin: 8px 0 0 26px; display: grid; gap: 12px; }
+  #own[hidden] { display: none; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 6px; padding: 10px 18px; background: var(--accent); color: var(--accent-text); cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.plain { background: none; color: var(--accent); padding: 0; }
+  .error { color: var(--error); white-space: pre-wrap; }
+  .status { display: flex; gap: 10px; align-items: center; color: var(--muted); }
+  .spinner { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .summary h1, .summary h2, .summary h3, .summary h4 { font-size: 16px; margin: 16px 0 6px; }
+  .summary p, .summary ul, .summary ol { margin: 0 0 10px; }
+  .summary code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 4px; padding: 0 6px; color: #fff; }
+  .Inaccuracy { background: var(--inaccuracy); } .Mistake { background: var(--mistake); } .Blunder { background: var(--blunder); }
+  svg.graph { width: 100%; height: 120px; display: block; margin-top: 16px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Kibitzer</h1>
+  <p class="lead">Paste or upload a chess game in PGN. Stockfish analyses every move, and a language model of your choice sums up the game.</p>
+
+  <form id="form">
+    <section>
+      <label for="pgn">Game</label>
+      <textarea id="pgn" spellcheck="false" placeholder="[White &quot;...&quot;]&#10;[Black &quot;...&quot;]&#10;&#10;1. e4 e5 2. Nf3 ..." required></textarea>
+      <div class="row" style="margin-top:10px">
+        <input id="file" type="file" accept=".pgn,text/plain,application/x-chess-pgn">
+      </div>
+      <p class="hint">One game, of at most 64 KB and 600 half-moves. You can also drop a file on the text box.</p>
+    </section>
+
+    <section>
+      <h2>Summed up by</h2>
+      <div id="choices"></div>
+      <div id="own" hidden>
+        <div class="row">
+          <div>
+            <label for="provider">Provider</label>
+            <select id="provider"></select>
+          </div>
+          <div>
+            <label for="model">Model</label>
+            <input id="model" type="text" autocomplete="off" spellcheck="false">
+          </div>
+        </div>
+        <div>
+          <label for="key">API key</label>
+          <input id="key" type="password" autocomplete="off" spellcheck="false">
+          <p class="hint">The key is sent to this server, which stores it only encrypted, and sends it only to the provider, to sum up this game. Usage is billed to your account with the provider.</p>
+          <label class="choice"><input id="remember" type="checkbox"> Remember the key in this browser</label>
+        </div>
+      </div>
+    </section>
+
+    <div class="row" style="justify-content:flex-start">
+      <button id="submit" type="submit" style="flex:0 0 auto">Analyse</button>
+      <span id="formError" class="error"></span>
+    </div>
+  </form>
+
+  <div id="result" hidden style="margin-top:24px">
+    <section>
+      <div class="row" style="justify-content:space-between">
+        <h2 id="title" style="margin:0"></h2>
+        <button id="again" class="plain" type="button" style="flex:0 0 auto">Analyse another game</button>
+      </div>
+      <p id="subtitle" class="meta" style="margin:4px 0 12px"></p>
+      <div id="status" class="status"></div>
+    </section>
+    <section id="sidesSection" hidden>
+      <h2>Play</h2>
+      <table id="sides"></table>
+      <svg id="graph" class="graph" viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="Evaluation after every move, from white's side"></svg>
+      <p class="meta" id="links"></p>
+    </section>
+    <section id="summarySection" hidden>
+      <h2>Summary</h2>
+      <div id="summary" class="summary"></div>
+      <p id="summaryModel" class="meta"></p>
+    </section>
+    <section id="movesSection" hidden>
+      <h2>Inaccuracies, mistakes and blunders</h2>
+      <table id="moves"></table>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const finalStates = ["Summarised", "Analysed", "Refused"];
+let models = { configured: null, providers: [] };
+let polling = null;
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+// A small Markdown renderer for the summaries: headings, lists, paragraphs, bold, italics and code, from escaped text
+function markdown(text) {
+  const inline = s => escapeHtml(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+  const out = [];
+  let list = null, paragraph = [];
+  const flush = () => {
+    if (paragraph.length) { out.push("<p>" + paragraph.map(inline).join(" ") + "</p>"); paragraph = []; }
+    if (list) { out.push(`<${list.type}>` + list.items.map(i => "<li>" + inline(i) + "</li>").join("") + `</${list.type}>`); list = null; }
+  };
+  for (const line of text.split(/\r?\n/)) {
+    let m;
+    if (!line.trim()) { flush(); }
+    else if ((m = line.match(/^(#{1,6})\s+(.*)$/))) { flush(); out.push(`<h${m[1].length}>` + inline(m[2]) + `</h${m[1].length}>`); }
+    else if ((m = line.match(/^\s*[-*+]\s+(.*)$/)) || (m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
+      const type = /^\s*\d/.test(line) ? "ol" : "ul";
+      if (paragraph.length) flush();
+      if (list && list.type !== type) flush();
+      if (!list) list = { type, items: [] };
+      list.items.push(m[1]);
+    }
+    else if (list && /^\s{2,}\S/.test(line)) { list.items[list.items.length - 1] += " " + line.trim(); }
+    else { if (list) flush(); paragraph.push(line.trim()); }
+  }
+  flush();
+  return out.join("\n");
+}
+
+async function loadModels() {
+  try {
+    const response = await fetch("/models");
+    if (response.ok) models = await response.json();
+  } catch (e) { /* The page still works with the model configured, if any */ }
+  const choices = [];
+  if (models.configured)
+    choices.push(["configured", `The model of this server, <strong>${escapeHtml(models.configured.model)}</strong>`]);
+  else
+    choices.push(["none", "No model: analyse the game only"]);
+  if (models.providers.length)
+    choices.push(["own", "A model of my own, with my API key"]);
+  $("choices").innerHTML = choices.map(([value, text], i) =>
+    `<label class="choice"><input type="radio" name="choice" value="${value}"${i === 0 ? " checked" : ""}> <span>${text}</span></label>`).join("");
+  $("provider").innerHTML = models.providers.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.title)}</option>`).join("");
+  const saved = JSON.parse(localStorage.getItem("kibitzer.choice") || "{}");
+  if (saved.provider && models.providers.some(p => p.id === saved.provider)) $("provider").value = saved.provider;
+  if (saved.choice && document.querySelector(`input[name=choice][value=${saved.choice}]`))
+    document.querySelector(`input[name=choice][value=${saved.choice}]`).checked = true;
+  for (const radio of document.querySelectorAll("input[name=choice]")) radio.addEventListener("change", updateChoice);
+  $("provider").addEventListener("change", () => updateProvider(true));
+  updateProvider(false, saved.model);
+  updateChoice();
+}
+
+function choice() {
+  return document.querySelector("input[name=choice]:checked")?.value ?? "none";
+}
+
+function updateChoice() {
+  const own = choice() === "own";
+  $("own").hidden = !own;
+  $("key").required = own;
+}
+
+function updateProvider(changed, model) {
+  const provider = models.providers.find(p => p.id === $("provider").value);
+  if (!provider) return;
+  $("model").placeholder = provider.defaultModel ?? "Required: the name of the model, as the provider gives it";
+  $("model").required = !provider.defaultModel;
+  if (changed) $("model").value = "";
+  else if (model) $("model").value = model;
+  const key = localStorage.getItem("kibitzer.key." + provider.id);
+  $("key").value = key ?? "";
+  $("remember").checked = key != null;
+}
+
+function readFile(file) {
+  if (!file) return;
+  if (file.size > 64 * 1024) { $("formError").textContent = "The file is larger than 64 KB."; return; }
+  const reader = new FileReader();
+  reader.onload = () => { $("pgn").value = reader.result; $("formError").textContent = ""; };
+  reader.readAsText(file);
+}
+
+$("file").addEventListener("change", e => readFile(e.target.files[0]));
+$("pgn").addEventListener("dragover", e => { e.preventDefault(); $("pgn").classList.add("drop"); });
+$("pgn").addEventListener("dragleave", () => $("pgn").classList.remove("drop"));
+$("pgn").addEventListener("drop", e => { e.preventDefault(); $("pgn").classList.remove("drop"); readFile(e.dataTransfer.files[0]); });
+
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("formError").textContent = "";
+  const headers = { "Content-Type": "application/x-chess-pgn" };
+  const provider = $("provider").value;
+  if (choice() === "own") {
+    headers["LLM-Provider"] = provider;
+    if ($("model").value.trim()) headers["LLM-Model"] = $("model").value.trim();
+    headers["LLM-API-Key"] = $("key").value.trim();
+    if ($("remember").checked) localStorage.setItem("kibitzer.key." + provider, $("key").value.trim());
+    else localStorage.removeItem("kibitzer.key." + provider);
+  }
+  localStorage.setItem("kibitzer.choice", JSON.stringify({ choice: choice(), provider, model: $("model").value.trim() }));
+  $("submit").disabled = true;
+  try {
+    const response = await fetch("/games", { method: "POST", headers, body: $("pgn").value });
+    const text = await response.text();
+    if (response.status !== 202) {
+      let message = text;
+      try { const json = JSON.parse(text); message = (json.detail ?? json.error ?? text).replace(/^Invalid request body: /, ""); } catch (_) { /* Not JSON */ }
+      $("formError").textContent = message || `The game was refused, with ${response.status}.`;
+      return;
+    }
+    const id = JSON.parse(text).id;
+    location.hash = id;
+  } catch (err) {
+    $("formError").textContent = "The server can't be reached: " + err.message;
+  } finally {
+    $("submit").disabled = false;
+  }
+});
+
+$("again").addEventListener("click", () => { history.pushState(null, "", location.pathname); show(); });
+window.addEventListener("hashchange", show);
+
+function show() {
+  clearTimeout(polling);
+  const id = location.hash.slice(1);
+  $("form").hidden = !!id;
+  $("result").hidden = !id;
+  if (id) {
+    for (const s of ["sidesSection", "summarySection", "movesSection"]) $(s).hidden = true;
+    $("title").textContent = "Game";
+    $("subtitle").textContent = "";
+    poll(id, Date.now());
+  }
+}
+
+async function poll(id, started) {
+  let report;
+  try {
+    const response = await fetch("/games/" + encodeURIComponent(id));
+    if (!response.ok) {
+      $("status").innerHTML = `<span class="error">There is no game ${escapeHtml(id)}.</span>`;
+      return;
+    }
+    report = await response.json();
+  } catch (err) {
+    $("status").innerHTML = `<span class="spinner"></span> The server can't be reached, trying again…`;
+    polling = setTimeout(() => poll(id, started), 3000);
+    return;
+  }
+  render(report, started);
+  if (!finalStates.includes(report.status) && location.hash.slice(1) === id)
+    polling = setTimeout(() => poll(id, started), 1500);
+}
+
+function render(r, started) {
+  const tags = r.tags || {};
+  $("title").textContent = `${tags.White ?? "White"} – ${tags.Black ?? "Black"}`;
+  $("subtitle").textContent = [tags.Event, tags.Date, r.result ?? tags.Result].filter(v => v && v !== "?" && v !== "????.??.??").join(" · ");
+  const seconds = Math.round((Date.now() - started) / 1000);
+  const status = {
+    Analysing: "Stockfish is analysing the game…",
+    Summarising: "The game is analysed. The language model is summing it up…",
+    Summarised: "Analysed and summed up.",
+    Analysed: "Analysed. No language model was chosen to sum it up.",
+    Refused: "The game can't be analysed: " + (r.error ?? "")
+  }[r.status] ?? r.status;
+  const busy = !finalStates.includes(r.status);
+  $("status").innerHTML = (busy ? '<span class="spinner"></span> ' : "")
+    + `<span class="${r.status === "Refused" ? "error" : ""}">${escapeHtml(status)}</span>`
+    + (busy && seconds >= 5 ? ` <span class="meta">${seconds} s</span>` : "");
+
+  if (r.white && r.black) {
+    $("sidesSection").hidden = false;
+    const row = (name, f) => `<tr><td>${name}</td><td class="num">${f(r.white)}</td><td class="num">${f(r.black)}</td></tr>`;
+    $("sides").innerHTML = `<tr><th></th><th class="num">White</th><th class="num">Black</th></tr>`
+      + row("Accuracy", s => s.accuracy + " %")
+      + row("Average centipawn loss", s => s.averageCentipawnLoss)
+      + row("Inaccuracies", s => s.inaccuracies)
+      + row("Mistakes", s => s.mistakes)
+      + row("Blunders", s => s.blunders);
+    graph(r.moves || []);
+    $("links").innerHTML = `${escapeHtml(r.engine ?? "")}, depth ${escapeHtml(r.depth ?? "")} · `
+      + `<a href="/games/${encodeURIComponent(r.id)}/pgn" download="${escapeHtml(r.id)}.pgn">Download the annotated PGN</a> · `
+      + `<a href="#${encodeURIComponent(r.id)}">Link to this analysis</a>`;
+    const errors = (r.moves || []).filter(m => ["Inaccuracy", "Mistake", "Blunder"].includes(m.classification));
+    $("movesSection").hidden = errors.length === 0;
+    $("moves").innerHTML = `<tr><th>Move</th><th></th><th>Best</th><th class="num">Evaluation</th><th class="num">Winning chance lost</th></tr>`
+      + errors.map(m => `<tr><td>${m.moveNumber}${m.white ? "." : "..."} ${escapeHtml(m.san)}</td>`
+        + `<td><span class="tag ${m.classification}">${m.classification}</span></td>`
+        + `<td>${escapeHtml(m.best)}</td><td class="num">${escapeHtml(m.evaluation)}</td><td class="num">${m.winChanceLoss} pp</td></tr>`).join("");
+  }
+  if (r.summary) {
+    $("summarySection").hidden = false;
+    $("summary").innerHTML = markdown(r.summary);
+    $("summaryModel").textContent = r.summaryModel ? "By " + r.summaryModel : "";
+  }
+}
+
+// The evaluation after every move, from white's side, clamped to ±5 pawns, mates at the ends
+function graph(moves) {
+  const values = moves.map(m => {
+    const e = String(m.evaluation);
+    if (e.startsWith("#")) return e.startsWith("#-") ? -5 : 5;
+    const v = parseFloat(e);
+    return isNaN(v) ? 0 : Math.max(-5, Math.min(5, v));
+  });
+  if (values.length < 2) { $("graph").innerHTML = ""; return; }
+  const x = i => (i / (values.length - 1)) * 600, y = v => 60 - v * 11;
+  const points = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  $("graph").innerHTML = `<polygon points="0,60 ${points} 600,60" fill="currentColor" opacity="0.18"/>`
+    + `<polyline points="${points}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`
+    + `<line x1="0" y1="60" x2="600" y2="60" stroke="currentColor" opacity="0.3" vector-effect="non-scaling-stroke"/>`;
+}
+
+loadModels();
+show();
+</script>
+</body>
+</html>

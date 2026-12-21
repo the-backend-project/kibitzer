@@ -2,7 +2,8 @@
 
 Kibitzer takes chess games in the Portable Game Notation (PGN), has [Stockfish](https://stockfishchess.org) analyse and
 annotate every move, and then has a language model, run locally or online, comment on the game like a kibitzer: what
-each side did well and badly, and what to improve.
+each side did well and badly, and what to improve. Its page is a GUI to paste or upload a game, choose the model, the
+one of the server or one of Anthropic, OpenAI or Gemini with your own API key, and follow the analysis.
 
 It is built on the libraries of [the backend project](https://the-backend-project.github.io/backend/), with the [HTTP inbox](https://the-backend-project.github.io/backend/http-inbox/) and the
 [HTTP outbox](https://the-backend-project.github.io/backend/http-outbox/): the analysis and the summary are each a request to another system, sent by an
@@ -33,7 +34,7 @@ modules/
 
 | Entity | Description |
 |---|---|
-| `Game` | A game submitted, by `POST /games`. Its transition from `Begin` sends it to the engine service, and the analysis received sends it to the language model. |
+| `Game` | A game submitted, by `POST /games`, with the model chosen to sum it up, if any. Its transition from `Begin` sends it to the engine service, and the analysis received sends it to the language model. |
 | `Analysis` | The requests of the analyses to the engine service, an outbox request `AtLeastOnce`. |
 | `Summary` | The requests of the summaries to the language model, an outbox request `AtLeastOnce`. |
 
@@ -42,7 +43,7 @@ modules/
 | `Analysing` | The game is sent to the engine service, or about to be, and waits for its analysis |
 | `Summarising` | The game is analysed, and sent to the language model |
 | `Summarised` | The game is analysed and summed up |
-| `Analysed` | The game is analysed, and not summed up, as no language model is configured |
+| `Analysed` | The game is analysed, and not summed up, as it chose no model and none is configured |
 | `Refused` | The engine service refused the game, e.g. for an illegal move, with the warning `Analysis refused` |
 
 An analysis or a summary is sent again, after a backoff, until it is answered or its attempts run out: a day for an
@@ -51,10 +52,10 @@ its response was lost, does no harm. A request whose attempts run out, or which 
 wrong API key, is `Dead`, with the [severity](https://the-backend-project.github.io/backend/monitoring/#severity) `Error`, and its game stays where it was; see
 [redispatching](https://the-backend-project.github.io/backend/http-outbox/#redispatching-an-accepted-or-dead-request).
 
-The [state diagram](https://the-backend-project.github.io/backend/diagrams/#state-diagrams-of-entity-types) of a game is drawn from the model, with a language
-model configured, by `bin/draw-diagrams.sh`:
+The [state diagram](https://the-backend-project.github.io/backend/diagrams/#state-diagrams-of-entity-types) of a game is drawn from the model by
+`bin/draw-diagrams.sh`:
 
-![State diagram of a game: submitted, it is analysed, then summarised, or refused for e.g. an illegal move](docs/images/com.github.thxmasj.kibitzer.Game.svg)
+![State diagram of a game: submitted, it is analysed, then summarised, analysed only, without a model, or refused for e.g. an illegal move](docs/images/com.github.thxmasj.kibitzer.Game.svg)
 
 The entity types, with those of the HTTP inbox and outbox, and how they relate through triggers
 ([full size](docs/images/com.github.thxmasj.kibitzer.er.svg)):
@@ -67,7 +68,9 @@ The API:
 
 | Endpoint | Description |
 |---|---|
-| `POST /games` | Takes one game in PGN, of at most 64 KB and 600 half-moves, and answers `202 Accepted` with its id, and where to look it up in `Location`, e.g. `/games/0198...`. Text which isn't one game in PGN is answered with `400 Bad Request`. |
+| `GET /` | The page, a GUI to paste or upload a game, choose the model, and follow its analysis. |
+| `GET /models` | The model configured, if any, as `configured`, and the `providers` a user may choose a model of, as JSON. |
+| `POST /games` | Takes one game in PGN, of at most 64 KB and 600 half-moves, and answers `202 Accepted` with its id, and where to look it up in `Location`, e.g. `/games/0198...`. The headers `LLM-Provider`, `LLM-Model` and `LLM-API-Key` choose a model of a provider with the user's key, see [Summaries](#summaries). Text which isn't one game in PGN, or a wrong choice of a model, is answered with `400 Bad Request`. |
 | `GET /games/{id}` | The game as JSON: its `status`, as the state above, its `tags`, its `moves` with the evaluation and classification of each, the `white` and `black` play, the `annotatedPgn`, and the `summary` in Markdown, as far as they are done. |
 | `GET /games/{id}/pgn` | The annotated game in PGN, or `409 Conflict` if it isn't analysed. |
 | `GET /health` | Responds `200 OK` as long as the process is able to serve HTTP. It does not involve the database. |
@@ -85,6 +88,7 @@ For example, with kibitzer running as in [Running](#running):
 curl -i --data-binary @game.pgn http://localhost:8080/games
 curl -s http://localhost:8080/games/0198... | jq -r .summary
 curl -s http://localhost:8080/games/0198.../pgn
+curl -i --data-binary @game.pgn -H 'LLM-Provider: anthropic' -H "LLM-API-Key: $ANTHROPIC_API_KEY" http://localhost:8080/games
 ```
 
 ## Analysis
@@ -138,7 +142,30 @@ offers them asks for the server-side fallbacks of the Messages API, so that a re
 another model in the same call; a summary still declined says so. The reasoning a local model may give in `<think>`
 tags is left out of the summary.
 
-Without `LLM_API`, the games are analysed and not summed up.
+Without `LLM_API`, the games are analysed and not summed up, unless the user chooses a model.
+
+### Models of the users
+
+A user may choose a model of a provider online, with an API key of their own, on the page or by the headers of
+`POST /games`, rather than the model configured:
+
+| `LLM-Provider` | Provider | `LLM-Model` |
+|---|---|---|
+| `anthropic` | The Messages API of Anthropic, with an API key of Anthropic | Optional, `claude-opus-5-5` by default |
+| `openai` | The Chat Completions API of OpenAI | Required |
+| `gemini` | The [OpenAI compatible API](https://ai.google.dev/gemini-api/docs/openai) of Gemini, with a key of Google AI Studio | Required |
+
+The key is sent in `LLM-API-Key`. Each provider is reached at its own URI, which the user can't change, so a key is only
+sent to the provider it is for, and the key configured, `LLM_API_KEY`, is never sent with a model of a user. An
+API key is billed by the provider; the subscriptions of Claude and Google AI, for their own apps, can't be used by
+other apps such as kibitzer.
+
+The key is masked in the request stored in the event log, as the HTTP inbox masks credentials, and the game and the
+request of its summary have it only sealed: encrypted with AES-256-GCM by the key `CREDENTIALS_KEY`. The HTTP client of
+the outbox opens it as it sends the request, and adds it as the provider wants it. Without `CREDENTIALS_KEY`, the API
+seals the keys with a random key of its own, which is lost when it stops, so a summary not sent by then fails, and is
+`Dead` once its attempts run out. `USER_LLM_PROVIDERS` limits the providers a user may choose, or, as `none`, lets
+them choose none.
 
 ## Building
 
@@ -183,8 +210,9 @@ docker compose up --build
 ```
 
 Compose starts a SQL Server database, provisions a database and login for kibitzer, runs the schema migration as a
-one-off process, and starts the engine service and the API, on [http://localhost:8080](http://localhost:8080).
-Without more, the games are analysed but not summed up. To sum them up with Claude:
+one-off process, and starts the engine service and the API, on [http://localhost:8080](http://localhost:8080), whose
+page takes the games. Without more, the games are analysed but not summed up, unless the user chooses a model with a
+key of their own. To sum them up with Claude:
 
 ```shell
 export LLM_API=anthropic LLM_API_KEY=...
@@ -226,6 +254,8 @@ The API is configured by environment variables, those of the database as for the
 | `LLM_MAX_TOKENS` | `16000` | The most tokens of a summary |
 | `SUMMARY_LANGUAGE` | `English` | The language of the summaries, e.g. `Norwegian` |
 | `SUMMARY_TIMEOUT_SECONDS` | `300` | The longest a summary may take, after which it is requested again |
+| `USER_LLM_PROVIDERS` | `anthropic,openai,gemini` | The providers a user may choose a model of with a key of their own, or `none`, see [Models of the users](#models-of-the-users) |
+| `CREDENTIALS_KEY` | A random key | The key the API keys of the users are sealed with, 32 bytes base64 encoded, e.g. from `openssl rand -base64 32`. The same for every process of the API, and kept secret. |
 
 The engine service is configured by:
 
@@ -245,7 +275,13 @@ The engine service is configured by:
   `Games.model()` gives its entity types for one.
 - **SQL Server only.** Like the hello world demo, kibitzer is configured for SQL Server.
 - **No lists of games.** A game is looked up by its id only, which only the client posting it is told. There are no
-  users, and no authorization: anyone who can reach the app can post games and look them up by their ids.
+  users, and no authorization: anyone who can reach the app can post games, have them summed up by the model
+  configured, and look them up by their ids.
+- **The key of the credentials can't be rotated.** The keys of the users sealed with a `CREDENTIALS_KEY` are opened
+  with it only, so a summary not yet sent when it changes fails. A user's key stays sealed in the event log after the
+  summary, as events aren't deleted.
+- **No sign-in with a provider.** A user gives an API key: the providers don't let other apps use the subscriptions of
+  their own apps, by OAuth or otherwise.
 - **The time of the analysis is not bounded by the game.** A long game at a high depth can take minutes, which the
   timeouts must allow for. The engine service answers `503` when it is busy, which the outbox sends again after the
   backoff, rather than queueing the games.

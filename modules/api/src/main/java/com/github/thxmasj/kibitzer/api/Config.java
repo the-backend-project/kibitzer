@@ -2,14 +2,21 @@ package com.github.thxmasj.kibitzer.api;
 
 import com.github.thxmasj.backend.core.database.DatabaseClient;
 import com.github.thxmasj.kibitzer.LanguageModel;
+import com.github.thxmasj.kibitzer.Provider;
 import java.net.URI;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /// The configuration of the API, read from environment variables
 ///
 /// @param engine the base URI of the engine service, or null for `migrate`, which needs none
-/// @param model  the language model summing up the games, or null if they are not summed up
+/// @param model          the language model configured, summing up the games whose submissions choose none, or null if
+///                       those are not summed up
+/// @param providers      the providers a user may choose a model of with a key of their own, with their base URIs
+/// @param language       the language of the summaries
+/// @param maxTokens      the most tokens of a summary
+/// @param credentialsKey the key the credentials of the users' models are sealed with, or null for a random one
 record Config(
     int port,
     DatabaseClient.Config database,
@@ -18,7 +25,11 @@ record Config(
     URI engine,
     Duration analysisTimeout,
     LanguageModel model,
-    Duration summaryTimeout
+    Map<Provider, URI> providers,
+    String language,
+    int maxTokens,
+    Duration summaryTimeout,
+    String credentialsKey
 ) {
 
   static Config fromEnvironment(Map<String, String> env) {
@@ -31,8 +42,44 @@ record Config(
         engine != null ? URI.create(engine) : null,
         Duration.ofSeconds(Long.parseLong(env.getOrDefault("ANALYSIS_TIMEOUT_SECONDS", "600"))),
         model(env),
-        Duration.ofSeconds(Long.parseLong(env.getOrDefault("SUMMARY_TIMEOUT_SECONDS", "300")))
+        providers(env),
+        language(env),
+        maxTokens(env),
+        Duration.ofSeconds(Long.parseLong(env.getOrDefault("SUMMARY_TIMEOUT_SECONDS", "300"))),
+        blankToNull(env.get("CREDENTIALS_KEY"))
     );
+  }
+
+  /// The providers of `USER_LLM_PROVIDERS`, separated by commas, all of them by default, or none if it is `none`
+  static Map<Provider, URI> providers(Map<String, String> env) {
+    String ids = env.get("USER_LLM_PROVIDERS");
+    var providers = new LinkedHashMap<Provider, URI>();
+    if (ids == null || ids.isBlank()) {
+      for (Provider provider : Provider.values())
+        providers.put(provider, provider.uri());
+      return providers;
+    }
+    if (ids.strip().equals("none"))
+      return providers;
+    for (String id : ids.split(",")) {
+      Provider provider = Provider.of(id.strip());
+      if (provider == null)
+        throw new IllegalArgumentException("Environment variable USER_LLM_PROVIDERS has an unknown provider: " + id.strip());
+      providers.put(provider, provider.uri());
+    }
+    return providers;
+  }
+
+  private static String language(Map<String, String> env) {
+    return env.getOrDefault("SUMMARY_LANGUAGE", "English");
+  }
+
+  private static int maxTokens(Map<String, String> env) {
+    return Integer.parseInt(env.getOrDefault("LLM_MAX_TOKENS", "16000"));
+  }
+
+  private static String blankToNull(String s) {
+    return s == null || s.isBlank() ? null : s;
   }
 
   /// The language model of the environment, or null if games are not summed up
@@ -55,8 +102,8 @@ record Config(
         URI.create(uri),
         model,
         key == null || key.isBlank() ? null : key,
-        env.getOrDefault("SUMMARY_LANGUAGE", "English"),
-        Integer.parseInt(env.getOrDefault("LLM_MAX_TOKENS", "16000"))
+        language(env),
+        maxTokens(env)
     );
   }
 

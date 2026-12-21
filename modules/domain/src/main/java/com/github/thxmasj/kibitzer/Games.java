@@ -22,32 +22,36 @@ import com.github.thxmasj.backend.core.State;
 import com.github.thxmasj.backend.core.TransitionModel;
 import com.github.thxmasj.backend.core.Validated;
 import com.github.thxmasj.backend.http.Headers;
-import com.github.thxmasj.backend.http.HttpClient;
 import com.github.thxmasj.backend.http.HttpRequest;
 import com.github.thxmasj.backend.http.HttpRequest.Method;
 import com.github.thxmasj.backend.http.HttpResponse;
 import com.github.thxmasj.backend.http.inbox.ResponseEventType;
-import com.github.thxmasj.backend.http.outbox.AtLeastOnce;
-import com.github.thxmasj.backend.http.outbox.AtLeastOnceDispatcher;
-import com.github.thxmasj.backend.http.outbox.DispatchContext;
-import com.github.thxmasj.backend.http.outbox.HttpOutboxRequest;
+import com.github.thxmasj.backend.http.outbox.HttpClient;
+import com.github.thxmasj.backend.http.outbox.HttpOutbox;
+import com.github.thxmasj.backend.transport.outbox.AtLeastOnce;
+import com.github.thxmasj.backend.transport.outbox.AtLeastOnceDispatcher;
+import com.github.thxmasj.backend.transport.outbox.DispatchContext;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import tools.jackson.core.JacksonException;
 
 /// The games, an entity type with an entity for every game submitted. A game is analysed by the engine service and
-/// then summed up by the language model, each by a request of an at-least-once outbox, which is stored
+/// then summed up by a language model, each by a request of an at-least-once outbox, which is stored
 /// in the transaction of the transition sending it and sent again until it is answered. Analysing a game, and summing
 /// it up, can be repeated, so a request sent twice does no harm.
 ///
+/// A game is summed up by the model its submission chose, of a [Provider] with the user's key, or else by the model
+/// configured, if there is one.
+///
 /// ```
 /// Begin --Game submitted--> Analysing --Game analysed--> Summarising --Game summarised--> Summarised
-///                                     --Game analysed--> Analysed, without a language model
+///                                     --Game analysed only--> Analysed, without a language model
 ///                                     --Analysis refused--> Refused, e.g. for an illegal move
 /// ```
 ///
@@ -83,11 +87,31 @@ public final class Games {
       String error
   ) {}
 
-  /// A game submitted, in PGN whose syntax is valid
-  public static final EventType<String, String> GameSubmitted = EventType.of(
+  /// A game submitted
+  ///
+  /// @param pgn   the game in PGN, whose syntax is valid
+  /// @param model the model the user chose to sum it up, or null for the model configured, if any
+  public record Submission(String pgn, ModelChoice model) {}
+
+  /// A model of a provider, chosen by a user with a key of their own
+  ///
+  /// @param provider    the id of the [Provider], e.g. `anthropic`
+  /// @param model       the model, e.g. `claude-opus-5-5`
+  /// @param credentials the headers of the credentials of the model, sealed by the API, so that the key isn't stored in
+  ///                    the clear, and opened by the HTTP client of the outbox as it sends the request
+  public record ModelChoice(String provider, String model, String credentials) {
+
+    @Override
+    public String toString() {
+      return "ModelChoice[provider=" + provider + ", model=" + model + "]";
+    }
+
+  }
+
+  public static final EventType<Submission, Submission> GameSubmitted = EventType.of(
       "Game submitted",
       UUID.fromString("5c7e1a93-2f48-4d06-b8e1-7a3c9d2f5e14"),
-      DataType.string()
+      DataType.json(Submission.class)
   );
   /// The answer of the engine service, which the transition on it turns into one of the events below
   static final EventType<Analysis, Analysis> AnalysisReceived = EventType.of(
@@ -98,6 +122,12 @@ public final class Games {
   static final EventType<Analysis, Analysis> GameAnalysed = EventType.of(
       "Game analysed",
       UUID.fromString("9d2f6a41-7e3b-4c85-b1a9-5f8e2c4d6b37"),
+      DataType.json(Analysis.class)
+  );
+  /// The game analysed, which isn't summed up, as its submission chose no model and none is configured
+  static final EventType<Analysis, Analysis> GameAnalysedOnly = EventType.of(
+      "Game analysed only",
+      UUID.fromString("b8c4e2a7-3d95-4f16-a7e3-9c1d5b8f2a64"),
       DataType.json(Analysis.class)
   );
   static final EventType<String, String> AnalysisRefused = EventType.of(
@@ -129,19 +159,53 @@ public final class Games {
       DataType.json(Report.class)
   );
 
+  /// What a summary is asked for with: the analysis, the model, and the sealed credentials of a user's model
+  private record SummaryInput(Analysis analysis, LanguageModel model, String credentials) {
+
+    HttpRequest<String> request() {
+      HttpRequest<String> request = model.request(analysis);
+      return credentials == null
+          ? request
+          : HttpRequest.create(request.method(), request.uri(), request.headers().with(LanguageModel.CredentialsHeader, credentials), request.body());
+    }
+
+  }
+
   private final EntityType entityType;
-  private final AtLeastOnceDispatcher<String, String> analyses;
-  private final AtLeastOnceDispatcher<Analysis, String> summaries;
+  private final AtLeastOnceDispatcher<String, HttpRequest<String>> analyses;
+  private final AtLeastOnceDispatcher<SummaryInput, HttpRequest<String>> summaries;
+  private final LanguageModel model;
+  private final Map<Provider, URI> providers;
+  private final String language;
+  private final int maxTokens;
 
   /// @param engine          the base URI of the engine service
   /// @param analysisTimeout the longest an analysis may take, after which it is sent again
   /// @param engineClient    the HTTP client the games are sent to the engine service with
-  /// @param model           the language model summing up the games, or null if they are not summed up
+  /// @param model           the language model configured, which sums up the games whose submissions choose none, or
+  ///                        null if those are not summed up
+  /// @param providers       the providers a user may choose a model of, with the base URIs of their APIs
+  /// @param language        the language the summaries of the models users choose are written in, e.g. `English`
+  /// @param maxTokens       the most tokens the models users choose may answer with
   /// @param summaryTimeout  the longest a summary may take, after which it is asked for again
-  /// @param modelClient     the HTTP client the summaries are requested with, with the credentials of the model
-  public Games(URI engine, Duration analysisTimeout, HttpClient engineClient, LanguageModel model, Duration summaryTimeout, HttpClient modelClient) {
-    this.entityType = EntityType.of("Game", Id, () -> transitions(model != null));
-    AtLeastOnce<String> analysis = HttpOutboxRequest.atLeastOnce()
+  /// @param modelClient     the HTTP client the summaries are requested with, which adds the credentials of the models
+  public Games(
+      URI engine,
+      Duration analysisTimeout,
+      HttpClient engineClient,
+      LanguageModel model,
+      Map<Provider, URI> providers,
+      String language,
+      int maxTokens,
+      Duration summaryTimeout,
+      HttpClient modelClient
+  ) {
+    this.model = model;
+    this.providers = Map.copyOf(providers);
+    this.language = language;
+    this.maxTokens = maxTokens;
+    this.entityType = EntityType.of("Game", Id, this::transitions);
+    AtLeastOnce<HttpRequest<String>> analysis = HttpOutbox.atLeastOnce()
         .requestPayloadType(DataType.string())
         .responsePayloadType(DataType.json(Analysis.class))
         .forwarder(engineClient)
@@ -161,37 +225,53 @@ public final class Games {
         analysis,
         (String pgn) -> HttpRequest.create(Method.POST, resolve(engine, "analyses"), Headers.of("Content-Type", "application/x-chess-pgn"), pgn)
     );
-    if (model != null) {
-      AtLeastOnce<String> summary = HttpOutboxRequest.atLeastOnce()
-          .requestPayloadType(DataType.string())
-          .responsePayloadType(DataType.json(Summary.class))
-          .forwarder(modelClient)
-          .inflightTimeout(summaryTimeout)
-          .processType(entityType)
-          .contentParser(model::parse)
-          .onSuccess(GameSummarised, HttpResponse::body)
-          .isAccepted(r -> r.statusCode() == 200)
-          .isFailureTransient(r -> LanguageModel.isTransient(r.statusCode()))
-          .isRejectedByInvalidResponse(d -> d.t1().statusCode() >= 400)
-          .isFailureByInvalidResponseTransient(d -> LanguageModel.isTransient(d.t1().statusCode()))
-          .isAttemptAvailable(retry -> retry.now().isBefore(retry.enqueueTime().plusHours(6)))
-          .backoffAlgorithm(retry -> Duration.ofSeconds(Math.min(600, 15L << (int) Math.min(5, retry.attemptNumber()))))
-          .build("Summary", UUID.fromString("2d7f4b9a-8c31-4e65-b9d2-7a1e5c3f8b40"));
-      this.summaries = AtLeastOnceDispatcher.of(summary, model::request);
-    } else {
-      this.summaries = null;
-    }
+    AtLeastOnce<HttpRequest<String>> summary = HttpOutbox.atLeastOnce()
+        .requestPayloadType(DataType.string())
+        .responsePayloadType(DataType.json(Summary.class))
+        .forwarder(modelClient)
+        .inflightTimeout(summaryTimeout)
+        .processType(entityType)
+        .contentParser(LanguageModel::parse)
+        .onSuccess(GameSummarised, HttpResponse::body)
+        .isAccepted(r -> r.statusCode() == 200)
+        .isFailureTransient(r -> LanguageModel.isTransient(r.statusCode()))
+        .isRejectedByInvalidResponse(d -> d.t1().statusCode() >= 400)
+        .isFailureByInvalidResponseTransient(d -> LanguageModel.isTransient(d.t1().statusCode()))
+        .isAttemptAvailable(retry -> retry.now().isBefore(retry.enqueueTime().plusHours(6)))
+        .backoffAlgorithm(retry -> Duration.ofSeconds(Math.min(600, 15L << (int) Math.min(5, retry.attemptNumber()))))
+        .build("Summary", UUID.fromString("2d7f4b9a-8c31-4e65-b9d2-7a1e5c3f8b40"));
+    this.summaries = AtLeastOnceDispatcher.of(summary, SummaryInput::request);
   }
 
-  /// The games of the entity types only, with a language model, e.g. for a diagram or a backoffice, whose requests are
-  /// not sent
+  /// The games of the entity types only, e.g. for a diagram or a backoffice, whose requests are not sent
   public static Games model() {
     var model = new LanguageModel(LanguageModel.OpenAi, URI.create("http://localhost"), "model", null, "English", 1);
-    return new Games(URI.create("http://localhost"), Duration.ofMinutes(10), null, model, Duration.ofMinutes(5), null);
+    return new Games(URI.create("http://localhost"), Duration.ofMinutes(10), null, model, Map.of(), "English", 1, Duration.ofMinutes(5), null);
   }
 
   public EntityType entityType() {
     return entityType;
+  }
+
+  /// The providers a user may choose a model of
+  public Set<Provider> providers() {
+    return providers.keySet();
+  }
+
+  /// The model which sums up the game submitted, the one its submission chose or else the one configured, or null if
+  /// it isn't summed up
+  private SummaryInput summaryInput(Analysis analysis, EventLog log) {
+    ModelChoice choice = log.one(GameSubmitted).model();
+    if (choice == null)
+      return model != null ? new SummaryInput(analysis, model, null) : null;
+    Provider provider = Provider.of(choice.provider());
+    // A provider which no longer exists can't sum it up
+    if (provider == null)
+      return null;
+    // The user chose a provider allowed when the game was submitted, which is reached at its own URI if it no longer is
+    URI uri = providers.getOrDefault(provider, provider.uri());
+    var chosen = new LanguageModel(provider.api(), uri, choice.model(), null, language, maxTokens);
+    return new SummaryInput(analysis, chosen, choice.credentials());
   }
 
   private static URI resolve(URI base, String path) {
@@ -217,46 +297,45 @@ public final class Games {
     }
   }
 
-  private Map<State, List<TransitionModel<?, ?>>> transitions(boolean summed) {
+  private Map<State, List<TransitionModel<?, ?>>> transitions() {
     var transitions = new LinkedHashMap<State, List<TransitionModel<?, ?>>>();
     transitions.put(Begin, List.of(
         onEvent(GameSubmitted).to(States.Analysing)
             .assemble(c -> tuple(c.input(), DispatchContext.of(c), c.log().entityId().toString()))
-            .trigger(analyses.requestDispatched()).withReactive(d -> analyses.input(d.t2(), d.t1())).on(analyses.outbox()).identifiedBy(newEntityId())
+            .trigger(analyses.requestDispatched()).withReactive(d -> analyses.input(d.t2(), d.t1().pgn())).on(analyses.outbox()).identifiedBy(newEntityId())
             .trigger(GameAccepted).with(d -> d.t1().t3()).on(Request).identifiedBy(entityIdFromSession())
             .output(d -> d.t1().t1().t1())
     ));
     transitions.put(States.Analysing, List.of(
         onEvent(AnalysisReceived).to(States.Analysing)
-            .assembleInput()
-            .when(a -> a.error() != null).then(
+            .assemble((a, log) -> tuple(a, a.error() == null && summaryInput(a, log) != null))
+            .when(d -> d.t1().error() != null).then(
                 onEvent(AnalysisRefused).to(States.Refused).severity(Severity.Warning).assembleInput().output(e -> e),
-                Analysis::error
+                d -> d.t1().error()
             )
-            .otherwise(analysed(summed), a -> a),
+            .when(d -> !d.t2()).then(
+                onEvent(GameAnalysedOnly).to(States.Analysed).assembleInput().output(a -> a),
+                d -> d.t1()
+            )
+            .otherwise(analysed(), d -> d.t1()),
         lookedUp(States.Analysing)
     ));
-    if (summed) {
-      transitions.put(States.Summarising, List.of(
-          onEvent(GameSummarised).to(States.Summarised).assembleInput().output(s -> s),
-          lookedUp(States.Summarising)
-      ));
-      transitions.put(States.Summarised, List.of(lookedUp(States.Summarised)));
-    } else {
-      transitions.put(States.Analysed, List.of(lookedUp(States.Analysed)));
-    }
+    transitions.put(States.Summarising, List.of(
+        onEvent(GameSummarised).to(States.Summarised).assembleInput().output(s -> s),
+        lookedUp(States.Summarising)
+    ));
+    transitions.put(States.Summarised, List.of(lookedUp(States.Summarised)));
+    transitions.put(States.Analysed, List.of(lookedUp(States.Analysed)));
     transitions.put(States.Refused, List.of(lookedUp(States.Refused)));
     return transitions;
   }
 
-  /// The game analysed, which is summed up by the language model, if there is one
-  private TransitionModel<Analysis, Analysis> analysed(boolean summed) {
-    if (!summed)
-      return onEvent(GameAnalysed).to(States.Analysed).assembleInput().output(a -> a);
+  /// The game analysed, which is summed up by the model its submission chose, or else by the one configured
+  private TransitionModel<Analysis, Analysis> analysed() {
     return onEvent(GameAnalysed).to(States.Summarising)
-        .assemble(c -> tuple(c.input(), DispatchContext.of(c)))
+        .assemble(c -> tuple(summaryInput(c.input(), c.log()), DispatchContext.of(c)))
         .trigger(summaries.requestDispatched()).withReactive(d -> summaries.input(d.t2(), d.t1())).on(summaries.outbox()).identifiedBy(newEntityId())
-        .output(d -> d.t1().t1());
+        .output(d -> d.t1().t1().analysis());
   }
 
   private static TransitionModel<Void, Void> lookedUp(States state) {
@@ -267,13 +346,13 @@ public final class Games {
   }
 
   private static Report report(EventLog log, States state) {
-    Analysis analysis = log.lastIfExists(GameAnalysed).orElse(null);
+    Analysis analysis = log.lastIfExists(GameAnalysed).or(() -> log.lastIfExists(GameAnalysedOnly)).orElse(null);
     Summary summary = log.lastIfExists(GameSummarised).orElse(null);
     String error = log.lastIfExists(AnalysisRefused).orElse(null);
     if (analysis == null) {
       var tags = new LinkedHashMap<String, String>();
       try {
-        tags.putAll(Pgn.read(log.one(GameSubmitted)).tags());
+        tags.putAll(Pgn.read(log.one(GameSubmitted).pgn()).tags());
       } catch (IllegalArgumentException _) {
         // Submitted games are valid
       }
