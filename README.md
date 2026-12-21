@@ -237,6 +237,9 @@ docker build -f modules/engine/Dockerfile -t kibitzer-engine .
 
 `--build-arg NATIVE_IMAGE_OPTS=-Ob` builds a less optimized image quicker.
 
+Or take the images of a release (see [Releasing](#releasing)), e.g.
+`docker pull ghcr.io/the-backend-project/kibitzer-api:0.1.0`.
+
 ### Configuration
 
 The API is configured by environment variables, those of the database as for the
@@ -268,6 +271,26 @@ The engine service is configured by:
 | `ENGINE_HASH_MB` | `64` | The size of the hash table of each engine, in megabytes |
 | `ENGINE_CONCURRENCY` | `1` | How many games are analysed at once, each by an engine of its own |
 | `ENGINE_TIMEOUT_SECONDS` | `540` | The longest an analysis may take, after which its engine is stopped |
+
+## Releasing
+
+A release publishes the images of the processes to the GitHub Container Registry, so that a deployment, e.g. to Azure
+Functions or Azure Container Apps, takes an image built by CI for a known version instead of building one. Someone who
+can write to the repository makes it from `main`, once the build of `main` has passed, by creating a GitHub release
+whose tag is the version, without a `v`. The workflow `release.yml` then sets the version of the modules to the tag,
+builds the jars, and builds and pushes each image for `linux/amd64`, without quick build mode, labelled with the
+repository and the version:
+
+| Image | Built from |
+|---|---|
+| `ghcr.io/the-backend-project/kibitzer-api:<version>` | `modules/api/Dockerfile` |
+| `ghcr.io/the-backend-project/kibitzer-engine:<version>` | `modules/engine/Dockerfile` |
+
+The images are built in parallel, one job each, and the summary of the release's run lists the digest of each image,
+by which a deployment pins the image it runs, as a tag can be pushed again. If an image fails to build, re-run the
+failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
+pushed, and the workflow's token can't change that, so after the first release an owner of the organization makes both
+packages public, under Package settings, Danger Zone, Change visibility, as for the images of the backend project.
 
 ## Gaps
 

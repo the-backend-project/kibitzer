@@ -12,8 +12,8 @@ WORKDIR /src
 COPY modules/engine/target/kibitzer-engine.jar modules/engine/target/
 COPY modules/engine/target/lib modules/engine/target/lib
 
-# NATIVE_IMAGE_OPTS passes extra options to native-image. CI sets it to -Ob (quick build mode), which builds faster
-# but optimizes less, as it only checks that the image runs.
+# NATIVE_IMAGE_OPTS passes extra options to native-image. The build of CI sets it to -Ob (quick build mode), which
+# builds faster but optimizes less, as it only checks that the image runs. A release leaves it empty.
 ARG NATIVE_IMAGE_OPTS=
 
 # As the API: everything but glibc is linked statically, and glibc and the dynamic loader are copied into the image.
