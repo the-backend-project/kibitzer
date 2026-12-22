@@ -119,7 +119,12 @@ of the accuracy of the moves as Lichess calculates it.
 
 The engine image has Stockfish 19, the latest release, as the universal Linux executable of the release, which
 chooses the fastest code the CPU supports when it starts. It is downloaded when the image is built and verified by the
-SHA-256 digest GitHub gives of the release asset. Locally, the engine service uses `stockfish` on the path, e.g. from
+SHA-256 digest GitHub gives of the release asset. It is linked dynamically, and runs with the dynamic loader and C
+library of the image, which it finds by paths relative to the working directory and to itself, and not with those of
+the host. That is needed where the image isn't run as a container, such as Azure Functions with
+[deploy-azure](https://github.com/the-backend-project/deploy-azure), which runs the file system of the image from a
+directory of the host, and doesn't set the environment of the image: a deployment sets `STOCKFISH_PATH` to
+`./stockfish`. Locally, the engine service uses `stockfish` on the path, e.g. from
 `brew install stockfish`, or `STOCKFISH_PATH`.
 
 ## Summaries
@@ -265,7 +270,7 @@ The engine service is configured by:
 | Variable | Default | Description |
 |---|---|---|
 | `PORT` | `8080` | Port to serve HTTP on |
-| `STOCKFISH_PATH` | `stockfish` | The executable of Stockfish, `/stockfish` in the image |
+| `STOCKFISH_PATH` | `stockfish` | The executable of Stockfish, `./stockfish` in the image, from its root, which is the working directory |
 | `ENGINE_DEPTH` | `18` | The depth every position is searched to |
 | `ENGINE_THREADS` | `1` | The threads of each engine. More than one makes an analysis faster, but not repeatable. |
 | `ENGINE_HASH_MB` | `64` | The size of the hash table of each engine, in megabytes |

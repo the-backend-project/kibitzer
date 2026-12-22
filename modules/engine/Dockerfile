@@ -48,12 +48,31 @@ RUN case "${TARGETARCH}" in \
  && mkdir -p /rootfs/licenses && cp /tmp/stockfish/Copying.txt /rootfs/licenses/stockfish.txt \
  && rm -rf /tmp/stockfish /tmp/stockfish.tar.gz \
  && if ldd /rootfs/stockfish | grep -q 'not found'; then ldd /rootfs/stockfish; exit 1; fi \
- && ldd /rootfs/stockfish | grep -o '/[^ ]*' | xargs -I{} cp --parents -L {} /rootfs \
- && echo uci | /rootfs/stockfish | grep "id name Stockfish ${STOCKFISH_VERSION}"
+ && ldd /rootfs/stockfish | grep -o '/[^ ]*' | xargs -I{} cp --parents -L {} /rootfs
+
+# Stockfish is made to run with the dynamic loader and C library of the image, as the engine service does, also where
+# the image isn't run as a container. deploy-azure runs the file system of the image from a directory of the Functions
+# host, with the image's loader, which then only the engine service is started with: Stockfish, started by the engine
+# service, would get the loader and C library of the host by the absolute path of its interpreter, which may be too old
+# for it. So its interpreter is the image's loader by a path relative to the working directory, which is the root of
+# the image both in a container and in Azure, and it finds its libraries in the image, next to it. The check runs it on
+# Debian, with the loader and libraries of the image.
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS package
+ARG STOCKFISH_VERSION=19
+RUN apt-get update && apt-get install -y --no-install-recommends patchelf && rm -rf /var/lib/apt/lists/*
+COPY --from=stockfish /rootfs /rootfs
+RUN cd /rootfs \
+ && interpreter=$(patchelf --print-interpreter stockfish) \
+ && rpath=$(find . -type f -name '*.so*' -printf '%h\n' | sort -u | sed 's|^\.|$ORIGIN|' | paste -sd:) \
+ && patchelf --set-interpreter "${interpreter#/}" --set-rpath "$rpath" stockfish \
+ && echo uci | ./stockfish | grep "id name Stockfish ${STOCKFISH_VERSION}"
 
 FROM scratch
-COPY --from=stockfish /rootfs /
-ENV STOCKFISH_PATH=/stockfish
+COPY --from=package /rootfs /
+# Relative to the working directory, as the interpreter of Stockfish is, so that it is found in Azure as well, where
+# this ENV isn't set: the stack sets it, see the README
+WORKDIR /
+ENV STOCKFISH_PATH=./stockfish
 USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/kibitzer-engine"]
