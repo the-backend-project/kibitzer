@@ -22,7 +22,7 @@ public class AnalyserTest {
   @BeforeAll
   public static void setUp() {
     assumeTrue(installed(), "Stockfish is not installed");
-    service = new EngineService(new EngineService.Settings(new Analyser.Settings(path, 10, 1, 16), 1, Duration.ofMinutes(1)));
+    service = new EngineService(new EngineService.Settings(new Analyser.Settings(path, 10, 1, 16), 1, Duration.ofMinutes(1), null));
   }
 
   private static boolean installed() {

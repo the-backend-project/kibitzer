@@ -28,6 +28,16 @@ public class ConfigTest {
   }
 
   @Test
+  public void migrationNeedsNoKeyOfTheModel() {
+    var env = Map.of("LLM_API", "anthropic", "DATABASE_HOST", "localhost", "DATABASE_NAME", "kibitzer", "DATABASE_USER", "kibitzer", "DATABASE_PASSWORD", "secret", "DATABASE_SCHEMA", "chess", "DATABASE_ROLE", "Chess");
+    assertThatThrownBy(() -> Config.fromEnvironment(env))
+        .hasMessage("Environment variable LLM_API_KEY is required with LLM_API anthropic");
+    Config config = Config.forMigration(env);
+    assertThat(config.schema()).isEqualTo("chess");
+    assertThat(config.role()).isEqualTo("Chess");
+  }
+
+  @Test
   public void withoutAnApiTheGamesAreNotSummedUp() {
     assertThat(Config.model(Map.of())).isNull();
   }

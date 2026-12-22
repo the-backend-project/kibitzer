@@ -49,6 +49,7 @@ public class KibitzerTest {
       """;
   private static final List<String> modelRequests = new CopyOnWriteArrayList<>();
   private static final List<String> modelAuthorizations = new CopyOnWriteArrayList<>();
+  private static final List<String> engineAuthorizations = new CopyOnWriteArrayList<>();
   private static final List<String> providerRequests = new CopyOnWriteArrayList<>();
   private static final List<String> providerAuthorizations = new CopyOnWriteArrayList<>();
   private static HttpServer stubs;
@@ -97,6 +98,7 @@ public class KibitzerTest {
     String stubUri = "http://localhost:" + stubs.getAddress().getPort();
     env.putAll(Map.of(
         "ENGINE_URL", stubUri + "/engine",
+        "ENGINE_KEY", "engine-key",
         "LLM_API", "openai",
         "LLM_URL", stubUri + "/model",
         "LLM_MODEL", "local-model",
@@ -105,12 +107,13 @@ public class KibitzerTest {
     ));
     Config c = Config.fromEnvironment(env);
     // Gemini, as a user may choose it, at the stub
-    return new Config(c.port(), c.database(), c.schema(), c.role(), c.engine(), c.analysisTimeout(), c.model(),
+    return new Config(c.port(), c.database(), c.schema(), c.role(), c.engine(), c.engineKey(), c.analysisTimeout(), c.model(),
         Map.of(Provider.Gemini, URI.create(stubUri + "/provider")), c.language(), c.maxTokens(), c.summaryTimeout(), c.credentialsKey());
   }
 
   /// The engine service, which refuses a game with the illegal move Ke3, and analyses any other as the scholar's mate
   private static void engine(HttpExchange exchange) throws IOException {
+    engineAuthorizations.add(exchange.getRequestHeaders().getFirst("Authorization"));
     String pgn = new String(exchange.getRequestBody().readAllBytes(), UTF_8);
     Analysis analysis = pgn.contains("Ke3") ? Analysis.refused("Illegal move Ke3") : new Analysis(
         "Stockfish 19",
@@ -169,6 +172,8 @@ public class KibitzerTest {
 
     JsonNode report = await(location, "Summarised");
     assertThat(report.path("engine").asString()).isEqualTo("Stockfish 19");
+    // The key of the engine service is added by the client, to every game
+    assertThat(engineAuthorizations).isNotEmpty().containsOnly("Bearer engine-key");
     assertThat(report.path("tags").path("White").asString()).isEqualTo("Scholar");
     assertThat(report.path("black").path("blunders").asInt()).isEqualTo(1);
     assertThat(report.path("moves").path(1).path("classification").asString()).isEqualTo("Blunder");

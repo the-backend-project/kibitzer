@@ -249,6 +249,7 @@ The API is configured by environment variables, those of the database as for the
 |---|---|---|
 | `PORT` | `8080` | Port to serve HTTP on |
 | `ENGINE_URL` | | Base URI of the engine service, e.g. `http://engine:8080` |
+| `ENGINE_KEY` | | The key of the engine service, if it has one, sent with every game as `Authorization: Bearer <key>` |
 | `ANALYSIS_TIMEOUT_SECONDS` | `600` | The longest an analysis may take, after which it is sent again |
 | `LLM_API` | | `anthropic` or `openai`, see [Summaries](#summaries), or none for no summaries |
 | `LLM_URL` | `https://api.anthropic.com` for `anthropic` | Base URI of the API, e.g. `http://localhost:11434/v1` for Ollama |
@@ -271,6 +272,9 @@ The engine service is configured by:
 | `ENGINE_HASH_MB` | `64` | The size of the hash table of each engine, in megabytes |
 | `ENGINE_CONCURRENCY` | `1` | How many games are analysed at once, each by an engine of its own |
 | `ENGINE_TIMEOUT_SECONDS` | `540` | The longest an analysis may take, after which its engine is stopped |
+| `ENGINE_KEY` | | A key, e.g. from `openssl rand -hex 32`, which the requests to analyse a game must have, as `Authorization: Bearer <key>`, or none to analyse the games of anyone who reaches the service. The same as the API's. |
+
+The migrate admin process, `kibitzer-api migrate`, reads the variables of the database only.
 
 ## Releasing
 
@@ -292,6 +296,79 @@ failed jobs of the run, which build and push only their images. A package on ghc
 pushed, and the workflow's token can't change that, so after the first release an owner of the organization makes both
 packages public, under Package settings, Danger Zone, Change visibility, as for the images of the backend project.
 
+## Deploying to Azure
+
+The images of a release (see [Releasing](#releasing)) are deployed to Azure with
+[deploy-azure](https://github.com/the-backend-project/deploy-azure), each process as a stack of its own:
+
+- **`kibitzer-api`** on Azure Functions, on the Flex Consumption plan, with a serverless Azure SQL database, as the apps
+  of the backend project are.
+- **`kibitzer-engine`** on [Azure Container Apps](https://github.com/the-backend-project/deploy-azure#container-apps),
+  without a database. Flex Consumption doesn't run images, but runs the image's entry point outside a container, where
+  Stockfish, which the engine service starts, would get the host's loader and C library. Container Apps runs the image
+  as it is, and gives a replica up to 4 vCPUs, where an instance of Flex Consumption has 1 or 2.
+
+Follow the [requirements](https://github.com/the-backend-project/deploy-azure#requirements) of deploy-azure, choose a
+[region](https://github.com/the-backend-project/deploy-azure#regions) with both Flex Consumption and Container Apps, and
+build its Pulumi program, in a checkout of deploy-azure, as it describes. Pin each image by the digest which the summary
+of the release's run lists. The packages must be public, as Container Apps pulls the image without a login (see
+[Releasing](#releasing)). Then, in the same directory, deploy the engine service first, as the API needs its URL:
+
+```shell
+pulumi stack init kibitzer-engine
+pulumi config set azure-native:location swedencentral
+pulumi config set image ghcr.io/the-backend-project/kibitzer-engine@sha256:<digest>
+pulumi config set hosting containerApps
+pulumi config set cpu 2
+pulumi config set maximumInstanceCount 2
+pulumi config set --path environment.ENGINE_CONCURRENCY 2
+pulumi config set --path environment.ENGINE_TIMEOUT_SECONDS 220
+openssl rand -hex 32 | tr -d '\n' | pulumi config set --secret --path secretEnvironment.ENGINE_KEY
+pulumi up
+```
+
+and then the API, with the engine's URL and key, the key of the users' credentials, and a model, Claude here:
+
+```shell
+pulumi stack init kibitzer-api
+pulumi config set azure-native:location swedencentral
+pulumi config set image ghcr.io/the-backend-project/kibitzer-api@sha256:<digest>
+pulumi config set database true
+pulumi config set databaseSchema kibitzer
+pulumi config set databaseRole Kibitzer
+pulumi config set --path environment.ENGINE_URL "$(pulumi stack output url --stack kibitzer-engine)"
+pulumi config get --path secretEnvironment.ENGINE_KEY --stack kibitzer-engine | tr -d '\n' \
+  | pulumi config set --secret --path secretEnvironment.ENGINE_KEY
+pulumi config set --path environment.ANALYSIS_TIMEOUT_SECONDS 240
+openssl rand -base64 32 | tr -d '\n' | pulumi config set --secret --path secretEnvironment.CREDENTIALS_KEY
+pulumi config set --path environment.LLM_API anthropic
+pulumi config set --secret --path secretEnvironment.LLM_API_KEY <key>
+pulumi up
+```
+
+`pulumi stack output url` is then the address of the page. The migrate admin process is the API's `migrate`, which
+deploy-azure runs by default, and which gets `environment` but not `secretEnvironment`, so it reads the variables of
+the database only. To deploy another release, set `image` of each stack to its digest and run `pulumi up` again.
+
+These are what the settings above are for, and what still limits a deployment:
+
+- **The time of an analysis.** The ingress of Container Apps ends a request after 240 seconds, and an analysis is one
+  request to the engine service. So the engine stops an analysis after 220 seconds, `ENGINE_TIMEOUT_SECONDS`, and the
+  API sends it again after 240, `ANALYSIS_TIMEOUT_SECONDS`, instead of the defaults, which allow ten minutes. A game
+  which takes longer fails every time, until the outbox gives up after a day. Check how long a long game takes at depth 18 after deploying, and lower
+  `ENGINE_DEPTH` if it is too long. More `ENGINE_THREADS` and `cpu` make an analysis faster, but not repeatable.
+- **Concurrency.** A replica with 2 vCPUs analyses two games at once, each with an engine of one thread, and answers
+  `503` to the next, which the API sends again after its backoff. Container Apps adds a replica for every 10 requests
+  under way, which a replica answering `503` at once seldom reaches, so the games are mostly analysed by one replica.
+  `maximumInstanceCount` bounds what a flood of games can cost.
+- **The engine service is public,** as Container Apps gives it an external address. `ENGINE_KEY`, which both stacks
+  set, lets only the API have games analysed by it.
+- **Scale to zero.** Both stacks scale to zero. The outbox sends the analyses and summaries in the background, which
+  only runs while an instance of the API runs: the page asks for the game until it is summed up, which keeps the API
+  running, but a game posted by a client which doesn't ask may wait for the next request to the API. This is
+  accepted: deploy-azure has no always ready instances, which would be billed all the time. The first request after
+  the engine service has scaled to zero waits for a replica to start.
+
 ## Gaps
 
 - **No backoffice.** Unlike the apps of the backend project, it has no [backoffice](https://the-backend-project.github.io/backend/backoffice/) of its own yet.
@@ -306,8 +383,10 @@ packages public, under Package settings, Danger Zone, Change visibility, as for 
 - **No sign-in with a provider.** A user gives an API key: the providers don't let other apps use the subscriptions of
   their own apps, by OAuth or otherwise.
 - **The time of the analysis is not bounded by the game.** A long game at a high depth can take minutes, which the
-  timeouts must allow for. The engine service answers `503` when it is busy, which the outbox sends again after the
-  backoff, rather than queueing the games.
+  timeouts must allow for. On Azure, a request ends after 240 seconds, so a longer analysis fails (see
+  [Deploying to Azure](#deploying-to-azure)): it would have to be answered at once, and its result asked for later.
+  The engine service answers `503` when it is busy, which the outbox sends again after the backoff, rather than
+  queueing the games.
 - **A low depth misjudges deep combinations.** A move is judged by the evaluations of the positions before and after
   it, each searched to the same depth, so a sacrifice whose point lies beyond the depth can be taken for a blunder,
   e.g. Morphy's `15. Bxd7+` in the Opera Game at depth 10. The default depth, 18, finds most of them.

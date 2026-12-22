@@ -5,7 +5,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import com.github.thxmasj.backend.core.DataType;
 import com.github.thxmasj.kibitzer.Analysis;
 import com.github.thxmasj.kibitzer.Pgn;
+import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpResponseStatus;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -26,14 +28,20 @@ import reactor.netty.http.server.HttpServerResponse;
 /// | Response                  | When                                                                      |
 /// |---------------------------|---------------------------------------------------------------------------|
 /// | `200 OK`                  | The game is analysed                                                      |
+/// | `401 Unauthorized`        | The service has a key, and the request doesn't have it                    |
 /// | `422 Unprocessable Content` | The game is not one game in PGN, or has an illegal move, with the error |
 /// | `503 Service Unavailable` | As many games as the service analyses at once are being analysed         |
 /// | `500 Internal Server Error` | The engine failed, or took longer than the timeout                      |
+///
+/// With a key, the service analyses only the games of requests with `Authorization: Bearer <key>`, so that only the
+/// API, which has the key too, has games analysed where the service is reached by anyone, as on Azure. `GET /health`
+/// needs no key.
 final class EngineService {
 
   /// @param concurrency how many games are analysed at once, each by an engine process of its own
   /// @param timeout     the longest an analysis may take, after which its engine is stopped
-  record Settings(Analyser.Settings analyser, int concurrency, Duration timeout) {}
+  /// @param key         the key requests must have, or null if they need none
+  record Settings(Analyser.Settings analyser, int concurrency, Duration timeout, String key) {}
 
   private final Settings settings;
   private final Analyser analyser;
@@ -54,12 +62,25 @@ final class EngineService {
     return HttpServer.create()
         .port(port)
         .route(routes -> routes
-            .post("/analyses", (request, response) -> request.receive().aggregate().asString(UTF_8)
-                .defaultIfEmpty("")
-                .flatMap(pgn -> analyse(pgn, response))
-                .then())
+            .post("/analyses", (request, response) -> authorized(request.requestHeaders().get(HttpHeaderNames.AUTHORIZATION))
+                ? request.receive().aggregate().asString(UTF_8)
+                    .defaultIfEmpty("")
+                    .flatMap(pgn -> analyse(pgn, response))
+                    .then()
+                : response.status(HttpResponseStatus.UNAUTHORIZED).header("WWW-Authenticate", "Bearer").send().then())
             .get("/health", (_, response) -> response.header("Content-Type", "text/plain").sendString(Mono.just("OK")).then()))
         .bindNow();
+  }
+
+  /// Whether the value of the `Authorization` header of a request, or null if it has none, has the key, if the service
+  /// has one, compared in constant time
+  boolean authorized(String authorization) {
+    if (settings.key() == null)
+      return true;
+    return authorization != null && MessageDigest.isEqual(
+        ("Bearer " + settings.key()).getBytes(UTF_8),
+        authorization.getBytes(UTF_8)
+    );
   }
 
   private Mono<Void> analyse(String pgn, HttpServerResponse response) {
