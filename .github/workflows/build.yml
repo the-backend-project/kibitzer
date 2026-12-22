@@ -25,10 +25,12 @@ jobs:
       - name: Install Stockfish
         run: sudo apt-get update && sudo apt-get install -y stockfish
       # Restores the Maven repository of the build, which a step after the build saves, and writes a settings.xml with
-      # the server github, whose credentials are the token of the job (see "Maven in CI" in the README of
-      # the-backend-project/agents)
+      # the servers of the backend libraries and of deploy-azure, whose credentials are the token of the job (see
+      # "Maven in CI" in the README of the-backend-project/agents)
       - name: Set up Maven
         uses: the-backend-project/agents/.github/actions/set-up-maven@main
+        with:
+          servers: github github-deploy-azure
       - name: Build and test
         run: mvn -B verify -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true
         env:
@@ -54,6 +56,8 @@ jobs:
       # save one of its own
       - name: Set up Maven
         uses: the-backend-project/agents/.github/actions/set-up-maven@main
+        with:
+          servers: github github-deploy-azure
       - name: Build the jars
         run: mvn -B package -DskipTests -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true
         env:

@@ -1,0 +1,32 @@
+name: Deploy
+
+# Deploys a release to the stack kibitzer in Azure, with the workflow deploy-azure.yml of the-backend-project/agents,
+# and checks with bin/check-azure.sh that a game posted to the API is analysed, and summed up, and that the engine
+# service refuses a game without its key. The images are those release.yml published for the release, pinned by
+# digest. The stack's configuration, with its keys, is modules/tools/deploy/Pulumi.kibitzer.yaml, and the GitHub
+# environment azure is set up by bin/bootstrap-github.sh of deploy-azure (see "Deploying to Azure" in the README).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag of the release to deploy, or empty for the latest release
+        type: string
+        default: ''
+
+jobs:
+  deploy:
+    uses: the-backend-project/agents/.github/workflows/deploy-azure.yml@main
+    permissions:
+      contents: read
+      id-token: write
+      packages: read
+    with:
+      working-directory: modules/tools/deploy
+      stack: kibitzer
+      maven-args: -pl :kibitzer-deploy -am
+      servers: github github-deploy-azure
+      tag: ${{ inputs.tag }}
+      images: |
+        apiImage=kibitzer-api
+        engineImage=kibitzer-engine
+      check: bin/check-azure.sh "$STACK"

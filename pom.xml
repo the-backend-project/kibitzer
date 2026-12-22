@@ -24,16 +24,24 @@
 
   <properties>
     <backend.version>0.6.4</backend.version>
+    <deploy-azure.version>0.9.3</deploy-azure.version>
     <!-- An application, not a library -->
     <maven.deploy.skip>true</maven.deploy.skip>
   </properties>
 
-  <!-- The backend libraries are published to GitHub Packages, which needs a token with read:packages also for a public
-       package: see the README -->
+  <!-- The backend libraries and deploy-azure are published to GitHub Packages, which needs a token with read:packages
+       also for a public package: see the README -->
   <repositories>
     <repository>
       <id>github</id>
       <url>https://maven.pkg.github.com/the-backend-project/backend</url>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </repository>
+    <repository>
+      <id>github-deploy-azure</id>
+      <url>https://maven.pkg.github.com/the-backend-project/deploy-azure</url>
       <snapshots>
         <enabled>false</enabled>
       </snapshots>
@@ -66,6 +74,11 @@
         <groupId>com.github.thxmasj.backend</groupId>
         <artifactId>diagram</artifactId>
         <version>${backend.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.thxmasj.backend.deploy</groupId>
+        <artifactId>deploy-azure</artifactId>
+        <version>${deploy-azure.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>
