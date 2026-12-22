@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.github.thxmasj.kibitzer</groupId>
+    <artifactId>kibitzer-tools</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <!-- The Pulumi program deploying kibitzer to Azure with the components of deploy-azure: the API as a function app
+       with its database, and the engine service as a container app. Not a process: Pulumi runs it from Pulumi.yaml
+       (see "Deploying to Azure" in the README). It deploys the images, so it depends on no module of kibitzer. It is
+       on the class path, as deploy-azure and Pulumi are. -->
+  <artifactId>kibitzer-deploy</artifactId>
+
+  <build>
+    <finalName>kibitzer-deploy</finalName>
+    <plugins>
+      <plugin>
+        <!-- Pulumi runs the jar (see Pulumi.yaml), which finds its dependencies in lib/ -->
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive>
+            <manifest>
+              <mainClass>com.github.thxmasj.kibitzer.deploy.Deploy</mainClass>
+              <addClasspath>true</addClasspath>
+              <classpathPrefix>lib/</classpathPrefix>
+            </manifest>
+          </archive>
+        </configuration>
+      </plugin>
+      <plugin>
+        <artifactId>maven-dependency-plugin</artifactId>
+      </plugin>
+      <plugin>
+        <!-- On the class path: the options of the parent for the Java modules of the libraries don't apply -->
+        <artifactId>maven-compiler-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>default-testCompile</id>
+            <configuration>
+              <compilerArgs combine.self="override"/>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <!-- Replaces the argLine of the parent, which an empty element wouldn't -->
+          <argLine>-Dfile.encoding=UTF-8</argLine>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <!-- Pulumi's OpenTelemetry exporter uses OkHttp and Okio, which ask for older versions of Kotlin's libraries
+             than each other: one version of all of them, deploy-azure's -->
+        <groupId>org.jetbrains.kotlin</groupId>
+        <artifactId>kotlin-bom</artifactId>
+        <version>2.5.0</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.github.thxmasj.backend.deploy</groupId>
+      <artifactId>deploy-azure</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+</project>

@@ -9,12 +9,14 @@
     <version>0.1.0-SNAPSHOT</version>
   </parent>
 
-  <!-- The modules the project runs on its own code: diagrams draws the diagrams of the README -->
+  <!-- The modules the project runs on its own code: diagrams draws the diagrams of the README, and deploy deploys it to
+       Azure -->
   <artifactId>kibitzer-tools</artifactId>
   <packaging>pom</packaging>
 
   <modules>
     <module>diagrams</module>
+    <module>deploy</module>
   </modules>
 
 </project>

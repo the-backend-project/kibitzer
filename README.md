@@ -22,6 +22,7 @@ modules/
   engine/      kibitzer-engine: native image of the engine service, which analyses the games with Stockfish
   tools/
     diagrams/  kibitzer-diagrams: draws the diagrams below into docs/images, run by bin/draw-diagrams.sh
+    deploy/    kibitzer-deploy: the Pulumi program deploying kibitzer to Azure, see Deploying to Azure
 ```
 
 - **The API**, `kibitzer-api`, with the state machine and its database, takes the games and answers lookups. The
@@ -169,15 +170,21 @@ them choose none.
 
 ## Building
 
-Requires Java 25 and Maven 3.9 or later. The [backend libraries](https://the-backend-project.github.io/backend/) are published to GitHub Packages, which takes a
-token also for a public package: a personal access token (classic) with the scope `read:packages`, in
-`~/.m2/settings.xml` for the repository `github`:
+Requires Java 25 and Maven 3.9 or later. The [backend libraries](https://the-backend-project.github.io/backend/), and
+[deploy-azure](https://github.com/the-backend-project/deploy-azure), which the deployment is built on, are published
+to GitHub Packages, which takes a token also for a public package: a personal access token (classic) with the scope
+`read:packages`, in `~/.m2/settings.xml` for the repositories `github` and `github-deploy-azure`:
 
 ```xml
 <settings>
   <servers>
     <server>
       <id>github</id>
+      <username>your GitHub username</username>
+      <password>the token</password>
+    </server>
+    <server>
+      <id>github-deploy-azure</id>
       <username>your GitHub username</username>
       <password>the token</password>
     </server>
@@ -298,74 +305,120 @@ packages public, under Package settings, Danger Zone, Change visibility, as for 
 
 ## Deploying to Azure
 
-The images of a release (see [Releasing](#releasing)) are deployed to Azure with
-[deploy-azure](https://github.com/the-backend-project/deploy-azure), each process as a stack of its own:
+The images of a release (see [Releasing](#releasing)) are deployed to Azure by the Pulumi program in
+`modules/tools/deploy`, built on the components of [deploy-azure](https://github.com/the-backend-project/deploy-azure),
+which deploys both processes in one stack:
 
-- **`kibitzer-api`** on Azure Functions, on the Flex Consumption plan, with a serverless Azure SQL database, as the apps
-  of the backend project are.
-- **`kibitzer-engine`** on [Azure Container Apps](https://github.com/the-backend-project/deploy-azure#container-apps),
+- **The API** on Azure Functions, on the Flex Consumption plan, with a serverless Azure SQL database, as the apps of
+  the backend project are, and its migrate admin process.
+- **The engine service** on [Azure Container Apps](https://github.com/the-backend-project/deploy-azure#container-apps),
   without a database. Flex Consumption doesn't run images, but runs the image's entry point outside a container, where
   Stockfish, which the engine service starts, would get the host's loader and C library. Container Apps runs the image
   as it is, and gives a replica up to 4 vCPUs, where an instance of Flex Consumption has 1 or 2.
 
-Follow the [requirements](https://github.com/the-backend-project/deploy-azure#requirements) of deploy-azure, choose a
-[region](https://github.com/the-backend-project/deploy-azure#regions) with both Flex Consumption and Container Apps, and
-build its Pulumi program, in a checkout of deploy-azure, as it describes. Pin each image by the digest which the summary
-of the release's run lists. The packages must be public, as Container Apps pulls the image without a login (see
-[Releasing](#releasing)). Then, in the same directory, deploy the engine service first, as the API needs its URL:
+The API is given the engine service's URL as an output of the program, and both the key of the engine service.
+
+![The deployment to Azure](docs/images/deployment.svg)
+
+`bin/draw-diagrams.sh` draws the diagram from the program, under Pulumi's mocks, so it shows what the program deploys.
+
+### Deploying a release
+
+The workflow [`deploy.yml`](.github/workflows/deploy.yml), started by hand under Actions with the tag of a release, or
+none for the latest, deploys the stack `kibitzer` with the reusable workflow
+[`deploy-azure.yml`](https://github.com/the-backend-project/agents/blob/main/.github/workflows/deploy-azure.yml) of the
+agents repository. It looks up the digest of each image of the release on ghcr.io and sets `apiImage` and
+`engineImage` to them, builds the program, logs in to Azure with OpenID Connect, runs `pulumi up` with the committed
+configuration, [`Pulumi.kibitzer.yaml`](modules/tools/deploy/Pulumi.kibitzer.yaml), and then
+[`bin/check-azure.sh`](bin/check-azure.sh), which posts a game to the API and waits until it is analysed, and summed
+up if a model is configured, and checks that the engine service answers `401` to a game without its key. The packages
+must be public, as Container Apps pulls the image without a login (see [Releasing](#releasing)).
+
+The GitHub environment `azure` it deploys from, with the Pulumi state in Blob Storage and the key in Key Vault which
+encrypts the secrets of the configuration, is set up once by `bin/bootstrap-github.sh` of deploy-azure, as an Owner of
+the subscription and an admin of this repository, from a checkout of deploy-azure (see
+[Deploying from GitHub Actions](https://github.com/the-backend-project/deploy-azure#deploying-from-github-actions)):
 
 ```shell
-pulumi stack init kibitzer-engine
-pulumi config set azure-native:location swedencentral
-pulumi config set image ghcr.io/the-backend-project/kibitzer-engine@sha256:<digest>
-pulumi config set hosting containerApps
-pulumi config set cpu 2
-pulumi config set maximumInstanceCount 2
-pulumi config set --path environment.ENGINE_CONCURRENCY 2
-pulumi config set --path environment.ENGINE_TIMEOUT_SECONDS 220
-openssl rand -hex 32 | tr -d '\n' | pulumi config set --secret --path secretEnvironment.ENGINE_KEY
-pulumi up
+bin/bootstrap-github.sh the-backend-project/kibitzer azure swedencentral
 ```
 
-and then the API, with the engine's URL and key, the key of the users' credentials, and a model, Claude here:
+Then, from this repository, add the keys of the stack to `Pulumi.kibitzer.yaml`, and commit it, with the backend and
+the key in the environment's variables, which `gh variable list --env azure` lists:
 
 ```shell
-pulumi stack init kibitzer-api
-pulumi config set azure-native:location swedencentral
-pulumi config set image ghcr.io/the-backend-project/kibitzer-api@sha256:<digest>
-pulumi config set database true
-pulumi config set databaseSchema kibitzer
-pulumi config set databaseRole Kibitzer
-pulumi config set --path environment.ENGINE_URL "$(pulumi stack output url --stack kibitzer-engine)"
-pulumi config get --path secretEnvironment.ENGINE_KEY --stack kibitzer-engine | tr -d '\n' \
-  | pulumi config set --secret --path secretEnvironment.ENGINE_KEY
-pulumi config set --path environment.ANALYSIS_TIMEOUT_SECONDS 240
-openssl rand -base64 32 | tr -d '\n' | pulumi config set --secret --path secretEnvironment.CREDENTIALS_KEY
-pulumi config set --path environment.LLM_API anthropic
-pulumi config set --secret --path secretEnvironment.LLM_API_KEY <key>
-pulumi up
+az login
+export PULUMI_BACKEND_URL='azblob://pulumi-state?storage_account=<account>'
+export PULUMI_SECRETS_PROVIDER='azurekeyvault://<vault>.vault.azure.net/keys/pulumi'
+export LLM_API_KEY=<key of Anthropic's API>
+bin/configure-azure.sh kibitzer
+git add modules/tools/deploy/Pulumi.kibitzer.yaml
 ```
 
-`pulumi stack output url` is then the address of the page. The migrate admin process is the API's `migrate`, which
-deploy-azure runs by default, and which gets `environment` but not `secretEnvironment`, so it reads the variables of
-the database only. To deploy another release, set `image` of each stack to its digest and run `pulumi up` again.
+[`bin/configure-azure.sh`](bin/configure-azure.sh) creates the stack with the secrets provider, if it doesn't exist,
+and sets the region, `swedencentral` unless given after the stack, and those settings the stack doesn't have yet:
+`engineKey` and `credentialsKey`, made with `openssl rand`, `llmApi` from `LLM_API`, and `llmApiKey`, from
+`LLM_API_KEY` or asked for, if `llmApi` is set. `ConfigurationTest` fails the build while `Pulumi.kibitzer.yaml` lacks a key that `Pulumi.yaml`
+requires.
 
-These are what the settings above are for, and what still limits a deployment:
+### A stack of your own
+
+To deploy a stack from your own machine, follow the
+[requirements](https://github.com/the-backend-project/deploy-azure#requirements) of deploy-azure, choose a
+[region](https://github.com/the-backend-project/deploy-azure#regions) with both Flex Consumption and Container Apps,
+and build the program, configure a stack, here with Claude for the summaries, and deploy it, from the repository root:
+
+```shell
+mvn package -pl :kibitzer-deploy -am -DskipTests
+LLM_API=anthropic LLM_API_KEY=<key> bin/configure-azure.sh <stack> [region]
+pulumi --cwd modules/tools/deploy --stack <stack> config set apiImage ghcr.io/the-backend-project/kibitzer-api@sha256:<digest>
+pulumi --cwd modules/tools/deploy --stack <stack> config set engineImage ghcr.io/the-backend-project/kibitzer-engine@sha256:<digest>
+pulumi --cwd modules/tools/deploy --stack <stack> up
+bin/check-azure.sh <stack>
+```
+
+pinning each image by the digest which the summary of the release's run lists. `pulumi stack output url` is then the
+address of the page. Without `PULUMI_SECRETS_PROVIDER`, the secrets are encrypted by Pulumi's default provider. These
+are the settings of the stack, all but the images and the keys optional:
+
+| Setting | Default | Description |
+|---|---|---|
+| `apiImage`, `engineImage` | | The images of the API and the engine service, pinned by digest, which `deploy.yml` sets for a release |
+| `engineKey` | | The key of the engine service, `ENGINE_KEY` of both processes. Secret. |
+| `credentialsKey` | | `CREDENTIALS_KEY` of the API, which the users' API keys are sealed with. Secret. |
+| `llmApi` | none | `LLM_API` of the API, `anthropic` or `openai`, or none for no summaries. `anthropic` in the stack `kibitzer`. |
+| `llmModel` | the API's | `LLM_MODEL` of the API |
+| `llmApiKey` | none | `LLM_API_KEY` of the API, required for `anthropic`. Secret. |
+| `engineCpu` | `2` | vCPUs of each replica of the engine service, from 1 to 4, which analyses as many games at once, `ENGINE_CONCURRENCY` |
+| `engineMaximumReplicaCount` | `2` | The most replicas of the engine service |
+| `apiMaximumInstanceCount` | `10` | The most instances of the API |
+| `apiEnvironment`, `engineEnvironment` | none | More environment variables of each process, which override the program's, e.g. `ENGINE_DEPTH`, set with `pulumi config set --path engineEnvironment.ENGINE_DEPTH 16` |
+| `databaseUseFreeLimit` | `true` | Whether the database uses the free Azure SQL Database offer, of which a subscription has ten. Set only when the database is created. |
+| `alertEmails` | none | Who is notified of the alerts on events of severity warning, error and critical |
+| `deployerIp` | looked up | The address of the deploying machine, the only one let through to the function apps provisioning the database and running the migrate admin process |
+
+The migrate admin process is the API's `migrate`, which gets the environment variables but not the secrets, so it
+reads the variables of the database only.
+
+### Limits
+
+These are what the program's settings are for, and what still limits a deployment:
 
 - **The time of an analysis.** The ingress of Container Apps ends a request after 240 seconds, and an analysis is one
   request to the engine service. So the engine stops an analysis after 220 seconds, `ENGINE_TIMEOUT_SECONDS`, and the
   API sends it again after 240, `ANALYSIS_TIMEOUT_SECONDS`, instead of the defaults, which allow ten minutes. A game
-  which takes longer fails every time, until the outbox gives up after a day. Check how long a long game takes at depth 18 after deploying, and lower
-  `ENGINE_DEPTH` if it is too long. More `ENGINE_THREADS` and `cpu` make an analysis faster, but not repeatable.
+  which takes longer fails every time, until the outbox gives up after a day. Check how long a long game takes at depth
+  18 after deploying, and lower `ENGINE_DEPTH` in `engineEnvironment` if it is too long. More `ENGINE_THREADS` and
+  `engineCpu` make an analysis faster, but not repeatable.
 - **Concurrency.** A replica with 2 vCPUs analyses two games at once, each with an engine of one thread, and answers
   `503` to the next, which the API sends again after its backoff. Container Apps adds a replica for every 10 requests
   under way, which a replica answering `503` at once seldom reaches, so the games are mostly analysed by one replica.
-  `maximumInstanceCount` bounds what a flood of games can cost.
-- **The engine service is public,** as Container Apps gives it an external address. `ENGINE_KEY`, which both stacks
-  set, lets only the API have games analysed by it.
-- **Scale to zero.** Both stacks scale to zero. The outbox sends the analyses and summaries in the background, which
-  only runs while an instance of the API runs: the page asks for the game until it is summed up, which keeps the API
-  running, but a game posted by a client which doesn't ask may wait for the next request to the API. This is
+  `engineMaximumReplicaCount` bounds what a flood of games can cost.
+- **The engine service is public,** as Container Apps gives it an external address. `engineKey`, which both processes
+  get, lets only the API have games analysed by it.
+- **Scale to zero.** Both processes scale to zero. The outbox sends the analyses and summaries in the background,
+  which only runs while an instance of the API runs: the page asks for the game until it is summed up, which keeps the
+  API running, but a game posted by a client which doesn't ask may wait for the next request to the API. This is
   accepted: deploy-azure has no always ready instances, which would be billed all the time. The first request after
   the engine service has scaled to zero waits for a replica to start.
 
