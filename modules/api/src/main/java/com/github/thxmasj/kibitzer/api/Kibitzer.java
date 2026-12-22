@@ -56,7 +56,7 @@ public final class Kibitzer {
         server.awaitClosed();
       }
       case "migrate" -> {
-        Config config = Config.fromEnvironment(System.getenv());
+        Config config = Config.forMigration(System.getenv());
         migrate(config);
         System.out.println("Migrated schema " + config.schema());
       }
@@ -93,7 +93,7 @@ public final class Kibitzer {
     return new Games(
         config.engine(),
         config.analysisTimeout(),
-        new Forwarder(config.analysisTimeout(), Headers.of(), null),
+        new Forwarder(config.analysisTimeout(), config.engineKey() != null ? Headers.of("Authorization", "Bearer " + config.engineKey()) : Headers.of(), null),
         model,
         config.providers(),
         config.language(),

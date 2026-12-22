@@ -215,9 +215,10 @@ public final class Games {
         .onSuccess(AnalysisReceived, HttpResponse::body)
         // A game the engine refuses is answered too, as the refusal is as final as an analysis
         .isAccepted(r -> r.statusCode() == 200 || r.statusCode() == 422)
-        .isFailureTransient(r -> r.statusCode() >= 500)
+        // A wrong key of the engine service is a mistake of the deployment, which the games wait for to be put right
+        .isFailureTransient(r -> r.statusCode() >= 500 || r.statusCode() == 401)
         .isRejectedByInvalidResponse(d -> d.t1().statusCode() >= 400)
-        .isFailureByInvalidResponseTransient(d -> LanguageModel.isTransient(d.t1().statusCode()))
+        .isFailureByInvalidResponseTransient(d -> LanguageModel.isTransient(d.t1().statusCode()) || d.t1().statusCode() == 401)
         .isAttemptAvailable(retry -> retry.now().isBefore(retry.enqueueTime().plusDays(1)))
         .backoffAlgorithm(_ -> Duration.ofSeconds(30))
         .build("Analysis", UUID.fromString("6e1c8a3f-5d29-4b74-a8f0-2b9e7d4c1a63"));

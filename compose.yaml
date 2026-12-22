@@ -77,6 +77,7 @@ services:
     environment:
       ENGINE_DEPTH: ${ENGINE_DEPTH:-18}
       ENGINE_CONCURRENCY: ${ENGINE_CONCURRENCY:-2}
+      ENGINE_KEY: ${ENGINE_KEY:-}
 
   api:
     image: kibitzer-api
@@ -92,6 +93,7 @@ services:
       DATABASE_USER: kibitzer
       DATABASE_PASSWORD: K1bitzer_Passw0rd
       ENGINE_URL: http://engine:8080
+      ENGINE_KEY: ${ENGINE_KEY:-}
       LLM_API: ${LLM_API:-}
       LLM_URL: ${LLM_URL:-}
       LLM_MODEL: ${LLM_MODEL:-}

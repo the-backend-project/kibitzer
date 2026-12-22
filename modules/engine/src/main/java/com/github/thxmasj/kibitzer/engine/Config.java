@@ -17,9 +17,14 @@ record Config(int port, EngineService.Settings settings) {
                 Integer.parseInt(env.getOrDefault("ENGINE_HASH_MB", "64"))
             ),
             Integer.parseInt(env.getOrDefault("ENGINE_CONCURRENCY", "1")),
-            Duration.ofSeconds(Long.parseLong(env.getOrDefault("ENGINE_TIMEOUT_SECONDS", "540")))
+            Duration.ofSeconds(Long.parseLong(env.getOrDefault("ENGINE_TIMEOUT_SECONDS", "540"))),
+            blankToNull(env.get("ENGINE_KEY"))
         )
     );
+  }
+
+  private static String blankToNull(String s) {
+    return s == null || s.isBlank() ? null : s;
   }
 
 }

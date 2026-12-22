@@ -10,7 +10,8 @@ import java.util.Map;
 
 /// The configuration of the API, read from environment variables
 ///
-/// @param engine the base URI of the engine service, or null for `migrate`, which needs none
+/// @param engine         the base URI of the engine service, or null for `migrate`, which needs none
+/// @param engineKey      the key of the engine service, sent with every game, or null if it has none
 /// @param model          the language model configured, summing up the games whose submissions choose none, or null if
 ///                       those are not summed up
 /// @param providers      the providers a user may choose a model of with a key of their own, with their base URIs
@@ -23,6 +24,7 @@ record Config(
     String schema,
     String role,
     URI engine,
+    String engineKey,
     Duration analysisTimeout,
     LanguageModel model,
     Map<Provider, URI> providers,
@@ -40,6 +42,7 @@ record Config(
         env.getOrDefault("DATABASE_SCHEMA", "kibitzer"),
         env.get("DATABASE_ROLE"),
         engine != null ? URI.create(engine) : null,
+        blankToNull(env.get("ENGINE_KEY")),
         Duration.ofSeconds(Long.parseLong(env.getOrDefault("ANALYSIS_TIMEOUT_SECONDS", "600"))),
         model(env),
         providers(env),
@@ -47,6 +50,26 @@ record Config(
         maxTokens(env),
         Duration.ofSeconds(Long.parseLong(env.getOrDefault("SUMMARY_TIMEOUT_SECONDS", "300"))),
         blankToNull(env.get("CREDENTIALS_KEY"))
+    );
+  }
+
+  /// The configuration of `migrate`, which needs only the database, and isn't given the secrets of the application,
+  /// such as `LLM_API_KEY`, where it is deployed with deploy-azure
+  static Config forMigration(Map<String, String> env) {
+    return new Config(
+        0,
+        DatabaseClient.Config.fromEnvironment(env, "mssql"),
+        env.getOrDefault("DATABASE_SCHEMA", "kibitzer"),
+        env.get("DATABASE_ROLE"),
+        null,
+        null,
+        null,
+        null,
+        Map.of(),
+        null,
+        0,
+        null,
+        null
     );
   }
 
