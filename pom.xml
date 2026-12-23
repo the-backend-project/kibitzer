@@ -24,7 +24,7 @@
 
   <properties>
     <backend.version>0.6.4</backend.version>
-    <deploy-azure.version>0.9.3</deploy-azure.version>
+    <deploy-azure.version>0.9.5</deploy-azure.version>
     <!-- An application, not a library -->
     <maven.deploy.skip>true</maven.deploy.skip>
   </properties>
