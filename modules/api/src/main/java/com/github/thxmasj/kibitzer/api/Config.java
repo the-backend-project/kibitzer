@@ -15,7 +15,7 @@ import java.util.Map;
 /// @param model          the language model configured, summing up the games whose submissions choose none, or null if
 ///                       those are not summed up
 /// @param providers      the providers a user may choose a model of with a key of their own, with their base URIs
-/// @param language       the language of the summaries
+/// @param language       the language of the summaries of the games whose submissions choose none
 /// @param maxTokens      the most tokens of a summary
 /// @param credentialsKey the key the credentials of the users' models are sealed with, or null for a random one
 record Config(
@@ -94,7 +94,7 @@ record Config(
   }
 
   private static String language(Map<String, String> env) {
-    return env.getOrDefault("SUMMARY_LANGUAGE", "English");
+    return env.getOrDefault("SUMMARY_LANGUAGE", "Norwegian");
   }
 
   private static int maxTokens(Map<String, String> env) {

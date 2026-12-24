@@ -24,6 +24,21 @@ public class ApiTest {
     Submission submission = submission(Headers.of()).validValue();
     assertThat(submission.pgn()).isEqualTo(game);
     assertThat(submission.model()).isNull();
+    assertThat(submission.language()).isNull();
+  }
+
+  @Test
+  public void theLanguageChosenIsOfTheGame() {
+    assertThat(submission(Headers.of("Summary-Language", "pl")).validValue().language()).isEqualTo("pl");
+    Submission submission = submission(Headers.of("Summary-Language", " en ", "LLM-Provider", "anthropic", "LLM-API-Key", "k")).validValue();
+    assertThat(submission.language()).isEqualTo("en");
+    assertThat(submission.model().provider()).isEqualTo("anthropic");
+  }
+
+  @Test
+  public void aLanguageNotOfferedIsRefused() {
+    assertThat(submission(Headers.of("Summary-Language", "de")).isInvalid()).isTrue();
+    assertThat(submission(Headers.of("Summary-Language", "Norwegian")).isInvalid()).isTrue();
   }
 
   @Test

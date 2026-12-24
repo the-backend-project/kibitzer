@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,6 +23,9 @@
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
   h1 { font-size: 26px; margin: 0 0 4px; }
+  header { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; }
+  header label { display: flex; gap: 8px; align-items: center; font-weight: normal; color: var(--muted); margin: 0; }
+  header select { width: auto; }
   h2 { font-size: 17px; margin: 0 0 12px; }
   p.lead { color: var(--muted); margin: 0 0 24px; }
   section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin-bottom: 16px; }
@@ -62,44 +65,53 @@
 </head>
 <body>
 <main>
-  <h1>Kibitzer</h1>
-  <p class="lead">Paste or upload a chess game in PGN. Stockfish analyses every move, and a language model of your choice sums up the game.</p>
+  <header>
+    <h1>Kibitzer</h1>
+    <label><span data-t="language">Språk</span>
+      <select id="language">
+        <option value="no" lang="no">Norsk</option>
+        <option value="en" lang="en">English</option>
+        <option value="pl" lang="pl">Polski</option>
+      </select>
+    </label>
+  </header>
+  <p class="lead" data-t="lead"></p>
 
   <form id="form">
     <section>
-      <label for="pgn">Game</label>
+      <label for="pgn" data-t="game"></label>
       <textarea id="pgn" spellcheck="false" placeholder="[White &quot;...&quot;]&#10;[Black &quot;...&quot;]&#10;&#10;1. e4 e5 2. Nf3 ..." required></textarea>
       <div class="row" style="margin-top:10px">
         <input id="file" type="file" accept=".pgn,text/plain,application/x-chess-pgn">
       </div>
-      <p class="hint">One game, of at most 64 KB and 600 half-moves. You can also drop a file on the text box.</p>
+      <p class="hint" data-t="gameHint"></p>
     </section>
 
     <section>
-      <h2>Summed up by</h2>
+      <h2 data-t="summedUpBy"></h2>
       <div id="choices"></div>
       <div id="own" hidden>
         <div class="row">
           <div>
-            <label for="provider">Provider</label>
+            <label for="provider" data-t="provider"></label>
             <select id="provider"></select>
           </div>
           <div>
-            <label for="model">Model</label>
+            <label for="model" data-t="model"></label>
             <input id="model" type="text" autocomplete="off" spellcheck="false">
           </div>
         </div>
         <div>
-          <label for="key">API key</label>
+          <label for="key" data-t="apiKey"></label>
           <input id="key" type="password" autocomplete="off" spellcheck="false">
-          <p class="hint">The key is sent to this server, which stores it only encrypted, and sends it only to the provider, to sum up this game. Usage is billed to your account with the provider.</p>
-          <label class="choice"><input id="remember" type="checkbox"> Remember the key in this browser</label>
+          <p class="hint" data-t="keyHint"></p>
+          <label class="choice"><input id="remember" type="checkbox"> <span data-t="remember"></span></label>
         </div>
       </div>
     </section>
 
     <div class="row" style="justify-content:flex-start">
-      <button id="submit" type="submit" style="flex:0 0 auto">Analyse</button>
+      <button id="submit" type="submit" style="flex:0 0 auto" data-t="analyse"></button>
       <span id="formError" class="error"></span>
     </div>
   </form>
@@ -108,24 +120,24 @@
     <section>
       <div class="row" style="justify-content:space-between">
         <h2 id="title" style="margin:0"></h2>
-        <button id="again" class="plain" type="button" style="flex:0 0 auto">Analyse another game</button>
+        <button id="again" class="plain" type="button" style="flex:0 0 auto" data-t="again"></button>
       </div>
       <p id="subtitle" class="meta" style="margin:4px 0 12px"></p>
       <div id="status" class="status"></div>
     </section>
     <section id="sidesSection" hidden>
-      <h2>Play</h2>
+      <h2 data-t="play"></h2>
       <table id="sides"></table>
-      <svg id="graph" class="graph" viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="Evaluation after every move, from white's side"></svg>
+      <svg id="graph" class="graph" viewBox="0 0 600 120" preserveAspectRatio="none" role="img" data-t-label="graph"></svg>
       <p class="meta" id="links"></p>
     </section>
     <section id="summarySection" hidden>
-      <h2>Summary</h2>
+      <h2 data-t="summary"></h2>
       <div id="summary" class="summary"></div>
       <p id="summaryModel" class="meta"></p>
     </section>
     <section id="movesSection" hidden>
-      <h2>Inaccuracies, mistakes and blunders</h2>
+      <h2 data-t="errors"></h2>
       <table id="moves"></table>
     </section>
   </div>
@@ -137,6 +149,179 @@ const $ = id => document.getElementById(id);
 const finalStates = ["Summarised", "Analysed", "Refused"];
 let models = { configured: null, providers: [] };
 let polling = null;
+// The report shown, and when its game was submitted, to show it again in another language
+let shown = null;
+
+// The texts of the page in the languages a user may choose, which the summaries are written in too
+const texts = {
+  no: {
+    language: "Språk",
+    lead: "Lim inn eller last opp et sjakkparti i PGN. Stockfish analyserer hvert trekk, og en språkmodell du velger oppsummerer partiet.",
+    game: "Parti",
+    gameHint: "Ett parti, på høyst 64 KB og 600 halvtrekk. Du kan også slippe en fil i tekstfeltet.",
+    summedUpBy: "Oppsummert av",
+    provider: "Leverandør",
+    model: "Modell",
+    apiKey: "API-nøkkel",
+    keyHint: "Nøkkelen sendes til denne serveren, som bare lagrer den kryptert, og bare sender den til leverandøren, for å oppsummere dette partiet. Bruken faktureres kontoen din hos leverandøren.",
+    remember: "Husk nøkkelen i denne nettleseren",
+    analyse: "Analyser",
+    again: "Analyser et annet parti",
+    play: "Spillet",
+    graph: "Vurderingen etter hvert trekk, fra hvits side",
+    summary: "Oppsummering",
+    errors: "Unøyaktigheter, feil og bukker",
+    configured: "Modellen til denne serveren, {model}",
+    none: "Ingen modell: bare analyser partiet",
+    own: "En egen modell, med min API-nøkkel",
+    modelRequired: "Påkrevd: navnet på modellen, slik leverandøren oppgir det",
+    fileTooLarge: "Filen er større enn 64 KB.",
+    refused: "Partiet ble avvist, med {status}.",
+    unreachable: "Serveren kan ikke nås: ",
+    retrying: "Serveren kan ikke nås, prøver igjen…",
+    gameTitle: "Parti",
+    noGame: "Det finnes ikke noe parti {id}.",
+    White: "Hvit",
+    Black: "Svart",
+    Analysing: "Stockfish analyserer partiet…",
+    Summarising: "Partiet er analysert. Språkmodellen oppsummerer det…",
+    Summarised: "Analysert og oppsummert.",
+    Analysed: "Analysert. Ingen språkmodell ble valgt til å oppsummere det.",
+    Refused: "Partiet kan ikke analyseres: ",
+    accuracy: "Presisjon",
+    averageCentipawnLoss: "Gjennomsnittlig tap i centibønder",
+    inaccuracies: "Unøyaktigheter",
+    mistakes: "Feil",
+    blunders: "Bukker",
+    Inaccuracy: "Unøyaktighet",
+    Mistake: "Feil",
+    Blunder: "Bukk",
+    depth: "dybde",
+    download: "Last ned den kommenterte PGN-en",
+    link: "Lenke til denne analysen",
+    move: "Trekk",
+    best: "Best",
+    evaluation: "Vurdering",
+    winChanceLost: "Tapt vinnersjanse",
+    by: "Av {model}"
+  },
+  en: {
+    language: "Language",
+    lead: "Paste or upload a chess game in PGN. Stockfish analyses every move, and a language model of your choice sums up the game.",
+    game: "Game",
+    gameHint: "One game, of at most 64 KB and 600 half-moves. You can also drop a file on the text box.",
+    summedUpBy: "Summed up by",
+    provider: "Provider",
+    model: "Model",
+    apiKey: "API key",
+    keyHint: "The key is sent to this server, which stores it only encrypted, and sends it only to the provider, to sum up this game. Usage is billed to your account with the provider.",
+    remember: "Remember the key in this browser",
+    analyse: "Analyse",
+    again: "Analyse another game",
+    play: "Play",
+    graph: "Evaluation after every move, from white's side",
+    summary: "Summary",
+    errors: "Inaccuracies, mistakes and blunders",
+    configured: "The model of this server, {model}",
+    none: "No model: analyse the game only",
+    own: "A model of my own, with my API key",
+    modelRequired: "Required: the name of the model, as the provider gives it",
+    fileTooLarge: "The file is larger than 64 KB.",
+    refused: "The game was refused, with {status}.",
+    unreachable: "The server can't be reached: ",
+    retrying: "The server can't be reached, trying again…",
+    gameTitle: "Game",
+    noGame: "There is no game {id}.",
+    White: "White",
+    Black: "Black",
+    Analysing: "Stockfish is analysing the game…",
+    Summarising: "The game is analysed. The language model is summing it up…",
+    Summarised: "Analysed and summed up.",
+    Analysed: "Analysed. No language model was chosen to sum it up.",
+    Refused: "The game can't be analysed: ",
+    accuracy: "Accuracy",
+    averageCentipawnLoss: "Average centipawn loss",
+    inaccuracies: "Inaccuracies",
+    mistakes: "Mistakes",
+    blunders: "Blunders",
+    Inaccuracy: "Inaccuracy",
+    Mistake: "Mistake",
+    Blunder: "Blunder",
+    depth: "depth",
+    download: "Download the annotated PGN",
+    link: "Link to this analysis",
+    move: "Move",
+    best: "Best",
+    evaluation: "Evaluation",
+    winChanceLost: "Winning chance lost",
+    by: "By {model}"
+  },
+  pl: {
+    language: "Język",
+    lead: "Wklej lub prześlij partię szachową w formacie PGN. Stockfish analizuje każdy ruch, a wybrany przez Ciebie model językowy podsumowuje partię.",
+    game: "Partia",
+    gameHint: "Jedna partia, o rozmiarze do 64 KB i do 600 półruchów. Możesz też upuścić plik na pole tekstowe.",
+    summedUpBy: "Podsumowuje",
+    provider: "Dostawca",
+    model: "Model",
+    apiKey: "Klucz API",
+    keyHint: "Klucz jest wysyłany do tego serwera, który przechowuje go tylko w postaci zaszyfrowanej i wysyła go tylko do dostawcy, aby podsumować tę partię. Za użycie płacisz ze swojego konta u dostawcy.",
+    remember: "Zapamiętaj klucz w tej przeglądarce",
+    analyse: "Analizuj",
+    again: "Analizuj inną partię",
+    play: "Gra",
+    graph: "Ocena po każdym ruchu, z perspektywy białych",
+    summary: "Podsumowanie",
+    errors: "Niedokładności, błędy i grube błędy",
+    configured: "Model tego serwera, {model}",
+    none: "Bez modelu: tylko analiza partii",
+    own: "Własny model, z moim kluczem API",
+    modelRequired: "Wymagane: nazwa modelu, tak jak podaje ją dostawca",
+    fileTooLarge: "Plik jest większy niż 64 KB.",
+    refused: "Partia została odrzucona, ze statusem {status}.",
+    unreachable: "Nie można połączyć się z serwerem: ",
+    retrying: "Nie można połączyć się z serwerem, ponawiam próbę…",
+    gameTitle: "Partia",
+    noGame: "Nie ma partii {id}.",
+    White: "Białe",
+    Black: "Czarne",
+    Analysing: "Stockfish analizuje partię…",
+    Summarising: "Partia jest przeanalizowana. Model językowy ją podsumowuje…",
+    Summarised: "Przeanalizowana i podsumowana.",
+    Analysed: "Przeanalizowana. Nie wybrano modelu językowego do podsumowania.",
+    Refused: "Nie można przeanalizować partii: ",
+    accuracy: "Dokładność",
+    averageCentipawnLoss: "Średnia strata w centypionach",
+    inaccuracies: "Niedokładności",
+    mistakes: "Błędy",
+    blunders: "Grube błędy",
+    Inaccuracy: "Niedokładność",
+    Mistake: "Błąd",
+    Blunder: "Gruby błąd",
+    depth: "głębokość",
+    download: "Pobierz PGN z komentarzami",
+    link: "Link do tej analizy",
+    move: "Ruch",
+    best: "Najlepszy",
+    evaluation: "Ocena",
+    winChanceLost: "Utracona szansa na wygraną",
+    by: "Model: {model}"
+  }
+};
+let language = texts[localStorage.getItem("kibitzer.language")] ? localStorage.getItem("kibitzer.language") : "no";
+
+// The text of the key in the language chosen, with the values of the parameters, which are not escaped
+function t(key, params = {}) {
+  return texts[language][key].replace(/\{(\w+)\}/g, (_, name) => params[name]);
+}
+
+// Shows the page in the language chosen
+function translate() {
+  document.documentElement.lang = language;
+  $("language").value = language;
+  for (const element of document.querySelectorAll("[data-t]")) element.textContent = t(element.dataset.t);
+  for (const element of document.querySelectorAll("[data-t-label]")) element.setAttribute("aria-label", t(element.dataset.tLabel));
+}
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -177,24 +362,28 @@ async function loadModels() {
     const response = await fetch("/models");
     if (response.ok) models = await response.json();
   } catch (e) { /* The page still works with the model configured, if any */ }
-  const choices = [];
-  if (models.configured)
-    choices.push(["configured", `The model of this server, <strong>${escapeHtml(models.configured.model)}</strong>`]);
-  else
-    choices.push(["none", "No model: analyse the game only"]);
-  if (models.providers.length)
-    choices.push(["own", "A model of my own, with my API key"]);
-  $("choices").innerHTML = choices.map(([value, text], i) =>
-    `<label class="choice"><input type="radio" name="choice" value="${value}"${i === 0 ? " checked" : ""}> <span>${text}</span></label>`).join("");
   $("provider").innerHTML = models.providers.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.title)}</option>`).join("");
   const saved = JSON.parse(localStorage.getItem("kibitzer.choice") || "{}");
   if (saved.provider && models.providers.some(p => p.id === saved.provider)) $("provider").value = saved.provider;
-  if (saved.choice && document.querySelector(`input[name=choice][value=${saved.choice}]`))
-    document.querySelector(`input[name=choice][value=${saved.choice}]`).checked = true;
-  for (const radio of document.querySelectorAll("input[name=choice]")) radio.addEventListener("change", updateChoice);
-  $("provider").addEventListener("change", () => updateProvider(true));
+  showChoices(saved.choice);
+  $("provider").addEventListener("change", () => { updateProvider(true); updateChoice(); });
   updateProvider(false, saved.model);
   updateChoice();
+}
+
+// The choices of the model, in the language chosen, with the choice checked, or else the first
+function showChoices(checked) {
+  const choices = [];
+  if (models.configured)
+    choices.push(["configured", t("configured", { model: `<strong>${escapeHtml(models.configured.model)}</strong>` })]);
+  else
+    choices.push(["none", escapeHtml(t("none"))]);
+  if (models.providers.length)
+    choices.push(["own", escapeHtml(t("own"))]);
+  if (!choices.some(([value]) => value === checked)) checked = choices[0][0];
+  $("choices").innerHTML = choices.map(([value, text]) =>
+    `<label class="choice"><input type="radio" name="choice" value="${value}"${value === checked ? " checked" : ""}> <span>${text}</span></label>`).join("");
+  for (const radio of document.querySelectorAll("input[name=choice]")) radio.addEventListener("change", updateChoice);
 }
 
 function choice() {
@@ -205,13 +394,15 @@ function updateChoice() {
   const own = choice() === "own";
   $("own").hidden = !own;
   $("key").required = own;
+  // A model is required only of a provider without a default, if a model of my own is chosen, or the form can't be sent
+  const provider = models.providers.find(p => p.id === $("provider").value);
+  $("model").required = own && provider != null && !provider.defaultModel;
 }
 
 function updateProvider(changed, model) {
   const provider = models.providers.find(p => p.id === $("provider").value);
   if (!provider) return;
-  $("model").placeholder = provider.defaultModel ?? "Required: the name of the model, as the provider gives it";
-  $("model").required = !provider.defaultModel;
+  $("model").placeholder = provider.defaultModel ?? t("modelRequired");
   if (changed) $("model").value = "";
   else if (model) $("model").value = model;
   const key = localStorage.getItem("kibitzer.key." + provider.id);
@@ -221,7 +412,7 @@ function updateProvider(changed, model) {
 
 function readFile(file) {
   if (!file) return;
-  if (file.size > 64 * 1024) { $("formError").textContent = "The file is larger than 64 KB."; return; }
+  if (file.size > 64 * 1024) { $("formError").textContent = t("fileTooLarge"); return; }
   const reader = new FileReader();
   reader.onload = () => { $("pgn").value = reader.result; $("formError").textContent = ""; };
   reader.readAsText(file);
@@ -235,7 +426,7 @@ $("pgn").addEventListener("drop", e => { e.preventDefault(); $("pgn").classList.
 $("form").addEventListener("submit", async e => {
   e.preventDefault();
   $("formError").textContent = "";
-  const headers = { "Content-Type": "application/x-chess-pgn" };
+  const headers = { "Content-Type": "application/x-chess-pgn", "Summary-Language": language };
   const provider = $("provider").value;
   if (choice() === "own") {
     headers["LLM-Provider"] = provider;
@@ -252,29 +443,39 @@ $("form").addEventListener("submit", async e => {
     if (response.status !== 202) {
       let message = text;
       try { const json = JSON.parse(text); message = (json.detail ?? json.error ?? text).replace(/^Invalid request body: /, ""); } catch (_) { /* Not JSON */ }
-      $("formError").textContent = message || `The game was refused, with ${response.status}.`;
+      $("formError").textContent = message || t("refused", { status: response.status });
       return;
     }
     const id = JSON.parse(text).id;
     location.hash = id;
   } catch (err) {
-    $("formError").textContent = "The server can't be reached: " + err.message;
+    $("formError").textContent = t("unreachable") + err.message;
   } finally {
     $("submit").disabled = false;
   }
 });
 
 $("again").addEventListener("click", () => { history.pushState(null, "", location.pathname); show(); });
+$("language").addEventListener("change", () => {
+  language = $("language").value;
+  localStorage.setItem("kibitzer.language", language);
+  translate();
+  showChoices(choice());
+  updateChoice();
+  if (models.providers.length) updateProvider(false, $("model").value);
+  if (shown) render(shown.report, shown.started);
+});
 window.addEventListener("hashchange", show);
 
 function show() {
   clearTimeout(polling);
+  shown = null;
   const id = location.hash.slice(1);
   $("form").hidden = !!id;
   $("result").hidden = !id;
   if (id) {
     for (const s of ["sidesSection", "summarySection", "movesSection"]) $(s).hidden = true;
-    $("title").textContent = "Game";
+    $("title").textContent = t("gameTitle");
     $("subtitle").textContent = "";
     poll(id, Date.now());
   }
@@ -285,12 +486,12 @@ async function poll(id, started) {
   try {
     const response = await fetch("/games/" + encodeURIComponent(id));
     if (!response.ok) {
-      $("status").innerHTML = `<span class="error">There is no game ${escapeHtml(id)}.</span>`;
+      $("status").innerHTML = `<span class="error">${escapeHtml(t("noGame", { id }))}</span>`;
       return;
     }
     report = await response.json();
   } catch (err) {
-    $("status").innerHTML = `<span class="spinner"></span> The server can't be reached, trying again…`;
+    $("status").innerHTML = `<span class="spinner"></span> ${escapeHtml(t("retrying"))}`;
     polling = setTimeout(() => poll(id, started), 3000);
     return;
   }
@@ -300,17 +501,12 @@ async function poll(id, started) {
 }
 
 function render(r, started) {
+  shown = { report: r, started };
   const tags = r.tags || {};
-  $("title").textContent = `${tags.White ?? "White"} – ${tags.Black ?? "Black"}`;
+  $("title").textContent = `${tags.White ?? t("White")} – ${tags.Black ?? t("Black")}`;
   $("subtitle").textContent = [tags.Event, tags.Date, r.result ?? tags.Result].filter(v => v && v !== "?" && v !== "????.??.??").join(" · ");
   const seconds = Math.round((Date.now() - started) / 1000);
-  const status = {
-    Analysing: "Stockfish is analysing the game…",
-    Summarising: "The game is analysed. The language model is summing it up…",
-    Summarised: "Analysed and summed up.",
-    Analysed: "Analysed. No language model was chosen to sum it up.",
-    Refused: "The game can't be analysed: " + (r.error ?? "")
-  }[r.status] ?? r.status;
+  const status = r.status === "Refused" ? t("Refused") + (r.error ?? "") : texts[language][r.status] ?? r.status;
   const busy = !finalStates.includes(r.status);
   $("status").innerHTML = (busy ? '<span class="spinner"></span> ' : "")
     + `<span class="${r.status === "Refused" ? "error" : ""}">${escapeHtml(status)}</span>`
@@ -319,27 +515,27 @@ function render(r, started) {
   if (r.white && r.black) {
     $("sidesSection").hidden = false;
     const row = (name, f) => `<tr><td>${name}</td><td class="num">${f(r.white)}</td><td class="num">${f(r.black)}</td></tr>`;
-    $("sides").innerHTML = `<tr><th></th><th class="num">White</th><th class="num">Black</th></tr>`
-      + row("Accuracy", s => s.accuracy + " %")
-      + row("Average centipawn loss", s => s.averageCentipawnLoss)
-      + row("Inaccuracies", s => s.inaccuracies)
-      + row("Mistakes", s => s.mistakes)
-      + row("Blunders", s => s.blunders);
+    $("sides").innerHTML = `<tr><th></th><th class="num">${t("White")}</th><th class="num">${t("Black")}</th></tr>`
+      + row(t("accuracy"), s => s.accuracy + " %")
+      + row(t("averageCentipawnLoss"), s => s.averageCentipawnLoss)
+      + row(t("inaccuracies"), s => s.inaccuracies)
+      + row(t("mistakes"), s => s.mistakes)
+      + row(t("blunders"), s => s.blunders);
     graph(r.moves || []);
-    $("links").innerHTML = `${escapeHtml(r.engine ?? "")}, depth ${escapeHtml(r.depth ?? "")} · `
-      + `<a href="/games/${encodeURIComponent(r.id)}/pgn" download="${escapeHtml(r.id)}.pgn">Download the annotated PGN</a> · `
-      + `<a href="#${encodeURIComponent(r.id)}">Link to this analysis</a>`;
+    $("links").innerHTML = `${escapeHtml(r.engine ?? "")}, ${t("depth")} ${escapeHtml(r.depth ?? "")} · `
+      + `<a href="/games/${encodeURIComponent(r.id)}/pgn" download="${escapeHtml(r.id)}.pgn">${t("download")}</a> · `
+      + `<a href="#${encodeURIComponent(r.id)}">${t("link")}</a>`;
     const errors = (r.moves || []).filter(m => ["Inaccuracy", "Mistake", "Blunder"].includes(m.classification));
     $("movesSection").hidden = errors.length === 0;
-    $("moves").innerHTML = `<tr><th>Move</th><th></th><th>Best</th><th class="num">Evaluation</th><th class="num">Winning chance lost</th></tr>`
+    $("moves").innerHTML = `<tr><th>${t("move")}</th><th></th><th>${t("best")}</th><th class="num">${t("evaluation")}</th><th class="num">${t("winChanceLost")}</th></tr>`
       + errors.map(m => `<tr><td>${m.moveNumber}${m.white ? "." : "..."} ${escapeHtml(m.san)}</td>`
-        + `<td><span class="tag ${m.classification}">${m.classification}</span></td>`
+        + `<td><span class="tag ${m.classification}">${t(m.classification)}</span></td>`
         + `<td>${escapeHtml(m.best)}</td><td class="num">${escapeHtml(m.evaluation)}</td><td class="num">${m.winChanceLoss} pp</td></tr>`).join("");
   }
   if (r.summary) {
     $("summarySection").hidden = false;
     $("summary").innerHTML = markdown(r.summary);
-    $("summaryModel").textContent = r.summaryModel ? "By " + r.summaryModel : "";
+    $("summaryModel").textContent = r.summaryModel ? t("by", { model: r.summaryModel }) : "";
   }
 }
 
@@ -359,6 +555,7 @@ function graph(moves) {
     + `<line x1="0" y1="60" x2="600" y2="60" stroke="currentColor" opacity="0.3" vector-effect="non-scaling-stroke"/>`;
 }
 
+translate();
 loadModels();
 show();
 </script>

@@ -3,7 +3,8 @@
 Kibitzer takes chess games in the Portable Game Notation (PGN), has [Stockfish](https://stockfishchess.org) analyse and
 annotate every move, and then has a language model, run locally or online, comment on the game like a kibitzer: what
 each side did well and badly, and what to improve. Its page is a GUI to paste or upload a game, choose the model, the
-one of the server or one of Anthropic, OpenAI or Gemini with your own API key, and follow the analysis.
+one of the server or one of Anthropic, OpenAI or Gemini with your own API key, and the language, Norwegian, English or
+Polish, which the page is shown in and the game summed up in, and follow the analysis.
 
 It is built on the libraries of [the backend project](https://the-backend-project.github.io/backend/), with the [HTTP inbox](https://the-backend-project.github.io/backend/http-inbox/) and the
 [HTTP outbox](https://the-backend-project.github.io/backend/http-outbox/): the analysis and the summary are each a request to another system, sent by an
@@ -69,9 +70,9 @@ The API:
 
 | Endpoint | Description |
 |---|---|
-| `GET /` | The page, a GUI to paste or upload a game, choose the model, and follow its analysis. |
+| `GET /` | The page, a GUI to paste or upload a game, choose the model and the language, and follow its analysis. |
 | `GET /models` | The model configured, if any, as `configured`, and the `providers` a user may choose a model of, as JSON. |
-| `POST /games` | Takes one game in PGN, of at most 64 KB and 600 half-moves, and answers `202 Accepted` with its id, and where to look it up in `Location`, e.g. `/games/0198...`. The headers `LLM-Provider`, `LLM-Model` and `LLM-API-Key` choose a model of a provider with the user's key, see [Summaries](#summaries). Text which isn't one game in PGN, or a wrong choice of a model, is answered with `400 Bad Request`. |
+| `POST /games` | Takes one game in PGN, of at most 64 KB and 600 half-moves, and answers `202 Accepted` with its id, and where to look it up in `Location`, e.g. `/games/0198...`. The headers `LLM-Provider`, `LLM-Model` and `LLM-API-Key` choose a model of a provider with the user's key, and `Summary-Language` the language of the summary, see [Summaries](#summaries). Text which isn't one game in PGN, or a wrong choice of a model or a language, is answered with `400 Bad Request`. |
 | `GET /games/{id}` | The game as JSON: its `status`, as the state above, its `tags`, its `moves` with the evaluation and classification of each, the `white` and `black` play, the `annotatedPgn`, and the `summary` in Markdown, as far as they are done. |
 | `GET /games/{id}/pgn` | The annotated game in PGN, or `409 Conflict` if it isn't analysed. |
 | `GET /health` | Responds `200 OK` as long as the process is able to serve HTTP. It does not involve the database. |
@@ -127,7 +128,17 @@ SHA-256 digest GitHub gives of the release asset. Locally, the engine service us
 
 Once a game is analysed, the language model is asked to sum it up for the players, with an overview, what went well,
 what went wrong and what to improve, from the analysis: the tags, the play of each side, the inaccuracies, mistakes
-and blunders with the best moves, and the annotated game. The summary is in Markdown, in the language configured.
+and blunders with the best moves, and the annotated game. The summary is in Markdown, in the language the user chose,
+or else in the language configured, `SUMMARY_LANGUAGE`.
+
+A user chooses the language on the page, which is shown in it too, Norwegian by default, or by the header
+`Summary-Language` of `POST /games` with its code:
+
+| `Summary-Language` | Language |
+|---|---|
+| `no` | Norwegian |
+| `en` | English |
+| `pl` | Polish |
 
 Two APIs are supported, by `LLM_API`:
 
@@ -263,7 +274,7 @@ The API is configured by environment variables, those of the database as for the
 | `LLM_MODEL` | `claude-opus-5-5` for `anthropic` | The model |
 | `LLM_API_KEY` | | The API key, required for `anthropic` |
 | `LLM_MAX_TOKENS` | `16000` | The most tokens of a summary |
-| `SUMMARY_LANGUAGE` | `English` | The language of the summaries, e.g. `Norwegian` |
+| `SUMMARY_LANGUAGE` | `Norwegian` | The language of the summaries of the games which choose none by `Summary-Language`, e.g. `English` |
 | `SUMMARY_TIMEOUT_SECONDS` | `300` | The longest a summary may take, after which it is requested again |
 | `USER_LLM_PROVIDERS` | `anthropic,openai,gemini` | The providers a user may choose a model of with a key of their own, or `none`, see [Models of the users](#models-of-the-users) |
 | `CREDENTIALS_KEY` | A random key | The key the API keys of the users are sealed with, 32 bytes base64 encoded, e.g. from `openssl rand -base64 32`. The same for every process of the API, and kept secret. |
