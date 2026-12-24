@@ -10,6 +10,7 @@ import static com.github.thxmasj.backend.deploy.FunctionsAppArgs.functionsAppArg
 import com.github.thxmasj.backend.deploy.ContainerApp;
 import com.github.thxmasj.backend.deploy.ContainerAppArgs;
 import com.github.thxmasj.backend.deploy.DeploymentDiagram;
+import com.github.thxmasj.backend.deploy.FunctionsAppArgs.Alerts;
 import com.github.thxmasj.backend.deploy.FunctionsApp;
 import com.github.thxmasj.backend.deploy.SqlDatabase;
 import com.pulumi.Context;
@@ -24,7 +25,7 @@ import java.util.Map;
 /// which `bin/configure-azure.sh` sets up, with the components of deploy-azure:
 ///
 /// - the engine service as a `ContainerApp`, which runs its image as it is, so that Stockfish gets the image's loader
-///   and C library, with as many vCPUs as games it analyses at once,
+///   and C library, with as many vCPUs as games it analyses at once, in the stack's region or one of its own,
 /// - the API as a `FunctionsApp`, with an `SqlDatabase` of its own, which its migrate admin process migrates, given the
 ///   engine service's URL as an output, so that one stack deploys both.
 ///
@@ -79,20 +80,7 @@ public final class Deploy {
   static void stack(Context ctx) {
     Settings settings = Settings.of(ctx.config());
     var alerts = alerts().emails(settings.alertEmails());
-
-    var engine = new ContainerApp("kibitzer-engine", containerAppArgs(settings.engineImage())
-        .environment(environment()
-            .variables(merge(Map.of(
-                // One game for each vCPU, each analysed by an engine of one thread
-                "ENGINE_CONCURRENCY", String.valueOf((int) settings.engineCpu()),
-                "ENGINE_TIMEOUT_SECONDS", String.valueOf(ENGINE_TIMEOUT_SECONDS)
-            ), settings.engineEnvironment()))
-            .secrets(settings.engineKey().applyValue(key -> Map.of("ENGINE_KEY", key))))
-        .scale(ContainerAppArgs.Scale.scale()
-            .cpu(settings.engineCpu())
-            .maximumReplicaCount(settings.engineMaximumReplicaCount()))
-        .alerts(alerts)
-        .build(), ComponentResourceOptions.Empty);
+    var engine = engine(settings, alerts);
 
     Map<String, String> apiVariables = new LinkedHashMap<>();
     apiVariables.put("ANALYSIS_TIMEOUT_SECONDS", String.valueOf(ANALYSIS_TIMEOUT_SECONDS));
@@ -129,6 +117,25 @@ public final class Deploy {
     ctx.export("functionAppName", api.functionAppName());
     ctx.export("containerAppName", engine.containerAppName());
     ctx.export("databaseId", sqlDatabase.databaseId());
+  }
+
+  /// The engine service, in the stack's region or the one of `engineLocation`
+  static ContainerApp engine(Settings settings, Alerts.Builder alerts) {
+    var args = containerAppArgs(settings.engineImage())
+        .environment(environment()
+            .variables(merge(Map.of(
+                // One game for each vCPU, each analysed by an engine of one thread
+                "ENGINE_CONCURRENCY", String.valueOf((int) settings.engineCpu()),
+                "ENGINE_TIMEOUT_SECONDS", String.valueOf(ENGINE_TIMEOUT_SECONDS)
+            ), settings.engineEnvironment()))
+            .secrets(settings.engineKey().applyValue(key -> Map.of("ENGINE_KEY", key))))
+        .scale(ContainerAppArgs.Scale.scale()
+            .cpu(settings.engineCpu())
+            .maximumReplicaCount(settings.engineMaximumReplicaCount()))
+        .alerts(alerts);
+    // A region of its own, when the stack's has no capacity for Container Apps
+    settings.engineLocation().ifPresent(args::location);
+    return new ContainerApp("kibitzer-engine", args.build(), ComponentResourceOptions.Empty);
   }
 
   /// The variables of the program, with those of the stack on top
