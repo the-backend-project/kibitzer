@@ -298,8 +298,9 @@ repository and the version:
 | `ghcr.io/the-backend-project/kibitzer-engine:<version>` | `modules/engine/Dockerfile` |
 
 The images are built in parallel, one job each, and the summary of the release's run lists the digest of each image,
-by which a deployment pins the image it runs, as a tag can be pushed again. If an image fails to build, re-run the
-failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
+by which a deployment pins the image it runs, as a tag can be pushed again. A push which ghcr.io denies is tried again
+up to three times, 30, 60 and 90 seconds later, as it denies the first push of a new package while it sets the package
+up. If an image still fails to build or push, re-run the failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
 pushed, and the workflow's token can't change that, so after the first release an owner of the organization makes both
 packages public, under Package settings, Danger Zone, Change visibility, as for the images of the backend project.
 
