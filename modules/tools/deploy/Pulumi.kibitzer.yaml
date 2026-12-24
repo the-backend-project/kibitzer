@@ -4,6 +4,8 @@
 # the README.
 config:
   azure-native:location: swedencentral
+  # swedencentral has had no capacity for new Container Apps environments, see "Deploying to Azure" in the README
+  kibitzer:engineLocation: uksouth
   kibitzer:llmApi: anthropic
   kibitzer:engineKey:
     secure: v1:rDtqAj7Gy93WCKhM:Z2zR3bqBea/Iefbb7LJpAPE2FE8q6hYmH8Z9PMqnqljpU5jd3HOtsaGKAwMBR4ybwEOsa4kYkxtFcKI+fp9QVL3Ak+p7K8LfotyGVARsg4U=

@@ -45,6 +45,10 @@ config:
     type: string
     default: "2"
     description: vCPUs of each replica of the engine service, from 1 to 4 in steps of 0.25, which analyses as many games at once as it has whole vCPUs
+  engineLocation:
+    type: string
+    default: ""
+    description: The Azure region of the engine service, such as uksouth, or empty for the stack's, azure-native:location. For a region without capacity for new Container Apps environments. Changing it replaces the engine service's resources and changes its URL.
   engineMaximumReplicaCount:
     type: integer
     default: 2

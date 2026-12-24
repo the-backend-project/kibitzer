@@ -25,6 +25,7 @@ import java.util.Optional;
 /// @param apiMaximumInstanceCount the most instances of the API
 /// @param apiEnvironment more environment variables of the API, which override the program's
 /// @param engineEnvironment more environment variables of the engine service, which override the program's
+/// @param engineLocation the region of the engine service, or empty for the stack's, `azure-native:location`
 /// @param database the settings of the database of the API
 /// @param deployerIp the address of the deploying machine, or empty to look it up
 /// @param alertEmails who is notified of the alerts on events
@@ -41,6 +42,7 @@ record Settings(
     int apiMaximumInstanceCount,
     Map<String, String> apiEnvironment,
     Map<String, String> engineEnvironment,
+    Optional<String> engineLocation,
     SqlDatabaseArgs database,
     Optional<String> deployerIp,
     List<String> alertEmails
@@ -72,6 +74,7 @@ record Settings(
         config.getInteger("apiMaximumInstanceCount").orElse(10),
         config.getObject("apiEnvironment", TypeShape.map(String.class, String.class)).orElse(Map.of()),
         config.getObject("engineEnvironment", TypeShape.map(String.class, String.class)).orElse(Map.of()),
+        optional(config, "engineLocation"),
         sqlDatabaseArgs().useFreeLimit(config.getBoolean("databaseUseFreeLimit").orElse(true)).build(),
         optional(config, "deployerIp"),
         config.getObject("alertEmails", TypeShape.list(String.class)).orElse(List.of())

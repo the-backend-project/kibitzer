@@ -367,7 +367,8 @@ requires.
 To deploy a stack from your own machine, follow the
 [requirements](https://github.com/the-backend-project/deploy-azure#requirements) of deploy-azure, choose a
 [region](https://github.com/the-backend-project/deploy-azure#regions) with both Flex Consumption and Container Apps,
-and build the program, configure a stack, here with Claude for the summaries, and deploy it, from the repository root:
+or one for the engine service of its own with `engineLocation`, and build the program, configure a stack, here with
+Claude for the summaries, and deploy it, from the repository root:
 
 ```shell
 mvn package -pl :kibitzer-deploy -am -DskipTests
@@ -391,6 +392,7 @@ are the settings of the stack, all but the images and the keys optional:
 | `llmModel` | the API's | `LLM_MODEL` of the API |
 | `llmApiKey` | none | `LLM_API_KEY` of the API, required for `anthropic`. Secret. |
 | `engineCpu` | `2` | vCPUs of each replica of the engine service, from 1 to 4, which analyses as many games at once, `ENGINE_CONCURRENCY` |
+| `engineLocation` | the stack's | The region of the engine service, such as `uksouth`, for a stack whose region has no capacity for Container Apps (see [The region of the engine service](#the-region-of-the-engine-service)). `uksouth` in the stack `kibitzer`. |
 | `engineMaximumReplicaCount` | `2` | The most replicas of the engine service |
 | `apiMaximumInstanceCount` | `10` | The most instances of the API |
 | `apiEnvironment`, `engineEnvironment` | none | More environment variables of each process, which override the program's, e.g. `ENGINE_DEPTH`, set with `pulumi config set --path engineEnvironment.ENGINE_DEPTH 16` |
@@ -400,6 +402,20 @@ are the settings of the stack, all but the images and the keys optional:
 
 The migrate admin process is the API's `migrate`, which gets the environment variables but not the secrets, so it
 reads the variables of the database only.
+
+### The region of the engine service
+
+Azure has had no capacity for new Container Apps environments in `swedencentral`, the region of the stack `kibitzer`:
+creating the engine service's environment there failed with `ManagedEnvironmentCapacityHeavyUsageError`, or hung while
+updating. So the stack sets `engineLocation` to `uksouth`, a region with that capacity, and deploy-azure puts the
+engine service's resources there, while the API, its database and the rest of the stack stay in `swedencentral` (see
+[Container Apps](https://github.com/the-backend-project/deploy-azure#container-apps) of deploy-azure). A game then
+crosses regions twice, from the API to the engine service and back, which adds some tens of milliseconds to an
+analysis that takes minutes.
+
+Changing `engineLocation` replaces the engine service's resources, which changes its URL, and the next `pulumi up`
+gives the API the new one. Should deleting the resources left in the old region hang, delete them in Azure, the
+resource group whose name starts with `kibitzer-engine` there, and run `pulumi refresh` for the stack.
 
 ### Limits
 
