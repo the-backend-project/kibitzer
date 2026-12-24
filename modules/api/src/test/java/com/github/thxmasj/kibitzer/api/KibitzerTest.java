@@ -218,6 +218,30 @@ public class KibitzerTest {
     assertThat(stored).contains("LLM-API-Key").contains("gemini-test").doesNotContain("the-users-key");
   }
 
+  @Test
+  public void whenAGameChoosesALanguageThenItIsSummedUpInIt() throws Exception {
+    HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/games"))
+        .header("Content-Type", "application/x-chess-pgn")
+        .header("Summary-Language", "pl")
+        .POST(BodyPublishers.ofString(game.replace("Victim", "Polish reader")))
+        .build());
+    assertThat(response.statusCode()).isEqualTo(202);
+    await(response.headers().firstValue("Location").orElseThrow(), "Summarised");
+
+    // The model configured is asked in the language chosen, instead of the one configured
+    String request = modelRequests.stream().filter(r -> r.contains("Polish reader")).findFirst().orElseThrow();
+    assertThat(request).contains("in Polish").doesNotContain("in Norwegian");
+  }
+
+  @Test
+  public void whenAGameChoosesALanguageNotOfferedThenBadRequest() throws Exception {
+    HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/games"))
+        .header("Summary-Language", "sv")
+        .POST(BodyPublishers.ofString(game))
+        .build());
+    assertThat(response.statusCode()).isEqualTo(400);
+  }
+
   /// All the data of the events and triggers stored, as text
   private static String storedData() throws Exception {
     var data = new StringBuilder();

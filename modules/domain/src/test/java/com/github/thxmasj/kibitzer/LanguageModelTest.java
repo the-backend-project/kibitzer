@@ -39,6 +39,17 @@ public class LanguageModelTest {
   }
 
   @Test
+  public void theModelIsAskedToWriteInTheLanguageChosen() {
+    var model = new LanguageModel(LanguageModel.OpenAi, URI.create("http://localhost:11434/v1"), "qwen3:14b", null, "Norwegian", 1000);
+    var polish = model.in(Language.Polish.title());
+    assertThat(polish).isEqualTo(new LanguageModel(LanguageModel.OpenAi, URI.create("http://localhost:11434/v1"), "qwen3:14b", null, "Polish", 1000));
+    assertThat(polish.systemPrompt()).contains("in Polish");
+    assertThat(Language.of("pl")).isEqualTo(Language.Polish);
+    assertThat(Language.of("no")).isEqualTo(Language.Norwegian);
+    assertThat(Language.of("sv")).isNull();
+  }
+
+  @Test
   public void theTextOfTheResponseIsTheSummary() {
     assertThat(LanguageModel.parse(response(200, """
         {"model": "claude-opus-5-5", "stop_reason": "end_turn",

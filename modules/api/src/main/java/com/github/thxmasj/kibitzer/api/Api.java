@@ -23,6 +23,7 @@ import com.github.thxmasj.backend.http.inbox.HttpInboxRequest;
 import com.github.thxmasj.kibitzer.Games;
 import com.github.thxmasj.kibitzer.Games.ModelChoice;
 import com.github.thxmasj.kibitzer.Games.Submission;
+import com.github.thxmasj.kibitzer.Language;
 import com.github.thxmasj.kibitzer.LanguageModel;
 import com.github.thxmasj.kibitzer.Pgn;
 import com.github.thxmasj.kibitzer.Provider;
@@ -42,7 +43,8 @@ import java.util.regex.Pattern;
 /// | `GET /games/{id}/pgn`  | `200 OK` with the annotated game, or `409 Conflict` if it isn't analysed             |
 ///
 /// A game posted may choose the model which sums it up, of a [Provider], by the headers `LLM-Provider`, `LLM-Model`
-/// and `LLM-API-Key`, and is answered with `400 Bad Request` if the choice is wrong.
+/// and `LLM-API-Key`, and the [Language] it is summed up in, by the header `Summary-Language` with its code, e.g. `pl`,
+/// and is answered with `400 Bad Request` if a choice is wrong.
 public final class Api {
 
   /// The header of a submission with the provider of the model the user chooses, e.g. `anthropic`
@@ -51,6 +53,8 @@ public final class Api {
   private static final String ModelHeader = "LLM-Model";
   /// The header of a submission with the user's API key of the provider, which is masked in the event log
   private static final String ApiKeyHeader = "LLM-API-Key";
+  /// The header of a submission with the code of the language the user chooses to have the game summed up in, e.g. `no`
+  private static final String LanguageHeader = "Summary-Language";
 
   private static final Pattern modelName = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}");
   private static final Pattern apiKey = Pattern.compile("[\\x21-\\x7e]{1,512}");
@@ -93,9 +97,9 @@ public final class Api {
         .build("GameSubmission", UUID.fromString("a5c3e7b1-9d24-4f68-8e0a-4b2d6f9c1e73"));
   }
 
-  /// The submission of a request, if its body is one game whose syntax is valid, and the model it chooses, if any, is of
-  /// one of the providers, with a key. Whether the moves are legal is told by the engine, and whether the key is right
-  /// by the provider.
+  /// The submission of a request, if its body is one game whose syntax is valid, the language it chooses, if any, is one
+  /// of the languages, and the model it chooses, if any, is of one of the providers, with a key. Whether the moves are
+  /// legal is told by the engine, and whether the key is right by the provider.
   static Validated<Submission> submission(HttpRequest<byte[]> request, Set<Provider> providers, Sealer sealer) {
     if (request.body() == null)
       return invalid("No game");
@@ -105,9 +109,13 @@ public final class Api {
     } catch (IllegalArgumentException e) {
       return invalid(e.getMessage());
     }
+    String languageCode = request.headerValue(LanguageHeader);
+    languageCode = languageCode == null || languageCode.isBlank() ? null : languageCode.strip();
+    if (languageCode != null && Language.of(languageCode) == null)
+      return invalid("The language " + languageCode + " can't be chosen");
     String providerId = request.headerValue(ProviderHeader);
     if (providerId == null || providerId.isBlank())
-      return valid(new Submission(pgn, null));
+      return valid(new Submission(pgn, null, languageCode));
     Provider provider = Provider.of(providerId.strip());
     if (provider == null || !providers.contains(provider))
       return invalid("The provider " + providerId.strip() + " can't be chosen");
@@ -124,7 +132,7 @@ public final class Api {
     if (!apiKey.matcher(key).matches())
       return invalid("The API key is not a key");
     String credentials = sealer.seal(LanguageModel.credentials(provider.api(), key));
-    return valid(new Submission(pgn, new ModelChoice(provider.id(), model, credentials)));
+    return valid(new Submission(pgn, new ModelChoice(provider.id(), model, credentials), languageCode));
   }
 
   /// A lookup of a game, `GET /games/{id}`, answered with its report as JSON

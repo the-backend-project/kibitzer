@@ -47,7 +47,7 @@ import tools.jackson.core.JacksonException;
 /// it up, can be repeated, so a request sent twice does no harm.
 ///
 /// A game is summed up by the model its submission chose, of a [Provider] with the user's key, or else by the model
-/// configured, if there is one.
+/// configured, if there is one, in the [Language] its submission chose, or else in the language configured.
 ///
 /// ```
 /// Begin --Game submitted--> Analysing --Game analysed--> Summarising --Game summarised--> Summarised
@@ -89,9 +89,11 @@ public final class Games {
 
   /// A game submitted
   ///
-  /// @param pgn   the game in PGN, whose syntax is valid
-  /// @param model the model the user chose to sum it up, or null for the model configured, if any
-  public record Submission(String pgn, ModelChoice model) {}
+  /// @param pgn      the game in PGN, whose syntax is valid
+  /// @param model    the model the user chose to sum it up, or null for the model configured, if any
+  /// @param language the code of the [Language] the user chose to have it summed up in, e.g. `no`, or null for the
+  ///                 language configured, as in the games submitted before a language could be chosen
+  public record Submission(String pgn, ModelChoice model, String language) {}
 
   /// A model of a provider, chosen by a user with a key of their own
   ///
@@ -185,7 +187,8 @@ public final class Games {
   /// @param model           the language model configured, which sums up the games whose submissions choose none, or
   ///                        null if those are not summed up
   /// @param providers       the providers a user may choose a model of, with the base URIs of their APIs
-  /// @param language        the language the summaries of the models users choose are written in, e.g. `English`
+  /// @param language        the language the summaries of the games whose submissions choose none are written in by the
+  ///                        models users choose, e.g. `Norwegian`, as the model configured has a language of its own
   /// @param maxTokens       the most tokens the models users choose may answer with
   /// @param summaryTimeout  the longest a summary may take, after which it is asked for again
   /// @param modelClient     the HTTP client the summaries are requested with, which adds the credentials of the models
@@ -262,16 +265,18 @@ public final class Games {
   /// The model which sums up the game submitted, the one its submission chose or else the one configured, or null if
   /// it isn't summed up
   private SummaryInput summaryInput(Analysis analysis, EventLog log) {
-    ModelChoice choice = log.one(GameSubmitted).model();
+    Submission submission = log.one(GameSubmitted);
+    Language chosenLanguage = Language.of(submission.language());
+    ModelChoice choice = submission.model();
     if (choice == null)
-      return model != null ? new SummaryInput(analysis, model, null) : null;
+      return model != null ? new SummaryInput(analysis, chosenLanguage != null ? model.in(chosenLanguage.title()) : model, null) : null;
     Provider provider = Provider.of(choice.provider());
     // A provider which no longer exists can't sum it up
     if (provider == null)
       return null;
     // The user chose a provider allowed when the game was submitted, which is reached at its own URI if it no longer is
     URI uri = providers.getOrDefault(provider, provider.uri());
-    var chosen = new LanguageModel(provider.api(), uri, choice.model(), null, language, maxTokens);
+    var chosen = new LanguageModel(provider.api(), uri, choice.model(), null, chosenLanguage != null ? chosenLanguage.title() : language, maxTokens);
     return new SummaryInput(analysis, chosen, choice.credentials());
   }
 

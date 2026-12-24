@@ -59,6 +59,11 @@ public record LanguageModel(String api, URI uri, String model, String apiKey, St
       throw new IllegalArgumentException("The API of the language model is " + Anthropic + " or " + OpenAi + ", not " + api);
   }
 
+  /// The model writing in the language, e.g. `Polish`
+  LanguageModel in(String language) {
+    return new LanguageModel(api, uri, model, apiKey, language, maxTokens);
+  }
+
   /// The headers the HTTP client adds to every request, with the API key, which are not stored
   public Headers credentials() {
     return credentials(api, apiKey);
