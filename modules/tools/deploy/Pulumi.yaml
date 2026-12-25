@@ -17,14 +17,22 @@ runtime:
   options:
     binary: target/kibitzer-deploy.jar
 config:
+  release:
+    type: string
+    default: ""
+    description: Tag of the release whose images, the packages kibitzer-api and kibitzer-engine, are deployed, as deploy.yml sets it. By default the highest version tag, MAJOR.MINOR.PATCH, that both packages have.
+  registry:
+    type: string
+    default: ""
+    description: Owner of the packages of the release in ghcr.io. By default the environment variable GITHUB_REPOSITORY_OWNER.
   apiImage:
     type: string
     default: ""
-    description: 'Image of the API, for linux/amd64, in a registry, pinned by its digest, as deploy.yml sets it for a release'
+    description: 'Image of the API, for linux/amd64, in a registry, instead of the one of the release'
   engineImage:
     type: string
     default: ""
-    description: 'Image of the engine service, for linux/amd64, in a registry which Container Apps pulls it from without a login, pinned by its digest, as deploy.yml sets it for a release'
+    description: 'Image of the engine service, for linux/amd64, in a registry which Container Apps pulls it from without a login, instead of the one of the release'
   engineKey:
     type: string
     secret: true

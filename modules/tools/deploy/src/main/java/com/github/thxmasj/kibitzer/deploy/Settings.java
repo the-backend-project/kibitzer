@@ -10,11 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/// The settings of the stack configuration, described in `Pulumi.yaml`
+/// The settings of the stack configuration, described in `Pulumi.yaml`, but for the images and the release, which
+/// [com.github.thxmasj.backend.deploy.Release] reads
 ///
-/// @param apiImage the image of the API, in a registry, pinned by its digest
-/// @param engineImage the image of the engine service, in a registry which Container Apps pulls it from without a
-///     login, pinned by its digest
 /// @param engineKey the key of the engine service, which the API sends with every game
 /// @param credentialsKey the key the API keys of the users are sealed with
 /// @param llmApi the API of the language model configured, or empty for none
@@ -30,8 +28,6 @@ import java.util.Optional;
 /// @param deployerIp the address of the deploying machine, or empty to look it up
 /// @param alertEmails who is notified of the alerts on events
 record Settings(
-    String apiImage,
-    String engineImage,
     Output<String> engineKey,
     Output<String> credentialsKey,
     String llmApi,
@@ -62,8 +58,6 @@ record Settings(
       throw new IllegalArgumentException("The stack setting engineCpu is at least 1, as each game has an engine of"
           + " one thread, not " + engineCpu);
     return new Settings(
-        required(config, "apiImage"),
-        required(config, "engineImage"),
         config.requireSecret("engineKey"),
         config.requireSecret("credentialsKey"),
         llmApi,
@@ -79,13 +73,6 @@ record Settings(
         optional(config, "deployerIp"),
         config.getObject("alertEmails", TypeShape.list(String.class)).orElse(List.of())
     );
-  }
-
-  /// An image, which `Pulumi.yaml` declares with the default `""` so that the committed configuration needn't have
-  /// it, as `deploy.yml` sets it for each release
-  private static String required(Config config, String key) {
-    return optional(config, key).orElseThrow(() -> new IllegalArgumentException("The stack setting " + key
-        + " is required: the image of a release, pinned by its digest, as deploy.yml sets it"));
   }
 
   /// A setting which `Pulumi.yaml` declares with the default `""`, as a setting without a default is required
