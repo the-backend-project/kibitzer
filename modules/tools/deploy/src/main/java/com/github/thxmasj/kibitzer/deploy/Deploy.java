@@ -12,6 +12,7 @@ import com.github.thxmasj.backend.deploy.ContainerAppArgs;
 import com.github.thxmasj.backend.deploy.DeploymentDiagram;
 import com.github.thxmasj.backend.deploy.FunctionsAppArgs.Alerts;
 import com.github.thxmasj.backend.deploy.FunctionsApp;
+import com.github.thxmasj.backend.deploy.Release;
 import com.github.thxmasj.backend.deploy.SqlDatabase;
 import com.pulumi.Context;
 import com.pulumi.Pulumi;
@@ -24,6 +25,8 @@ import java.util.Map;
 /// The Pulumi program deploying kibitzer to Azure, configured by the stack configuration described in `Pulumi.yaml`,
 /// which `bin/configure-azure.sh` sets up, with the components of deploy-azure:
 ///
+/// - the images of a release, found by `Release` in the registry the release published them to: the release of the
+///   setting `release`, or the latest one, unless the settings `apiImage` and `engineImage` give them,
 /// - the engine service as a `ContainerApp`, which runs its image as it is, so that Stockfish gets the image's loader
 ///   and C library, with as many vCPUs as games it analyses at once, in the stack's region or one of its own,
 /// - the API as a `FunctionsApp`, with an `SqlDatabase` of its own, which its migrate admin process migrates, given the
@@ -46,11 +49,9 @@ public final class Deploy {
   /// The longest the API waits for an analysis before sending it again, after the engine service has given up
   static final int ANALYSIS_TIMEOUT_SECONDS = 240;
 
-  /// The configuration the deployment diagram is drawn with: that of a stack, but for the keys and images, which the
-  /// diagram doesn't show but by name
+  /// The configuration the deployment diagram is drawn with: that of a stack, but for the keys, which the diagram
+  /// doesn't show. It has no images: `Release` looks nothing up when the diagram is drawn.
   static final Map<String, String> DIAGRAM_CONFIGURATION = Map.of(
-      "kibitzer:apiImage", "ghcr.io/the-backend-project/kibitzer-api@sha256:0",
-      "kibitzer:engineImage", "ghcr.io/the-backend-project/kibitzer-engine@sha256:0",
       "kibitzer:engineKey", "engine-key",
       "kibitzer:credentialsKey", "credentials-key",
       "kibitzer:llmApi", "anthropic",
@@ -79,8 +80,12 @@ public final class Deploy {
 
   static void stack(Context ctx) {
     Settings settings = Settings.of(ctx.config());
+    var images = Release.of(ctx)
+        .image("apiImage", "kibitzer-api")
+        .image("engineImage", "kibitzer-engine")
+        .resolve();
     var alerts = alerts().emails(settings.alertEmails());
-    var engine = engine(settings, alerts);
+    var engine = engine(settings, images.get("engineImage"), alerts);
 
     Map<String, String> apiVariables = new LinkedHashMap<>();
     apiVariables.put("ANALYSIS_TIMEOUT_SECONDS", String.valueOf(ANALYSIS_TIMEOUT_SECONDS));
@@ -93,7 +98,7 @@ public final class Deploy {
     var database = database("kibitzer", "Kibitzer", sqlDatabase.databaseId());
     settings.deployerIp().ifPresent(database::deployerIp);
 
-    var api = new FunctionsApp("kibitzer-api", functionsAppArgs(settings.apiImage())
+    var api = new FunctionsApp("kibitzer-api", functionsAppArgs(images.get("apiImage"))
         .database(database)
         .environment(environment()
             .variables(merge(apiVariables, settings.apiEnvironment()))
@@ -119,9 +124,9 @@ public final class Deploy {
     ctx.export("databaseId", sqlDatabase.databaseId());
   }
 
-  /// The engine service, in the stack's region or the one of `engineLocation`
-  static ContainerApp engine(Settings settings, Alerts.Builder alerts) {
-    var args = containerAppArgs(settings.engineImage())
+  /// The engine service, of the image, in the stack's region or the one of `engineLocation`
+  static ContainerApp engine(Settings settings, String image, Alerts.Builder alerts) {
+    var args = containerAppArgs(image)
         .environment(environment()
             .variables(merge(Map.of(
                 // One game for each vCPU, each analysed by an engine of one thread

@@ -17,9 +17,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /// The region of the engine service, `engineLocation`, under Pulumi's mocks, with the configuration the deployment
-/// diagram is drawn with, or one changed from it. Only the engine service is created: the API's function app would pull
-/// its image, which deploy-azure doesn't do only when it draws the diagram.
+/// diagram is drawn with, or one changed from it, and an image pinned by digest, which is deployed as it is. Only the
+/// engine service is created: the API's function app would pull its image, and `Release` would look the images up,
+/// which deploy-azure doesn't do only when it draws the diagram.
 class RegionTest {
+
+  private static final String ENGINE_IMAGE = "ghcr.io/the-backend-project/kibitzer-engine@sha256:0";
 
   /// The types of the resources of a container app which are in a region, as deploy-azure gives them one
   private static final List<String> REGIONAL = List.of(
@@ -64,7 +67,7 @@ class RegionTest {
         .mocks(new RecordingMocks(registered))
         .config(configuration)
         .build()
-        .runTest(ctx -> Deploy.engine(Settings.of(ctx.config()), alerts()))
+        .runTest(ctx -> Deploy.engine(Settings.of(ctx.config()), ENGINE_IMAGE, alerts()))
         .throwOnError();
   }
 

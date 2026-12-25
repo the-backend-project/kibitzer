@@ -1,9 +1,10 @@
-# The stack kibitzer, which .github/workflows/deploy.yml deploys, with the images of a release, which it sets. The
+# The stack kibitzer, which .github/workflows/deploy.yml deploys, with the images of the release it sets. The
 # secrets, engineKey, credentialsKey and llmApiKey, are encrypted by the key in Key Vault of the GitHub environment
 # azure: bin/configure-azure.sh kibitzer adds them, with secretsprovider and encryptedkey. See "Deploying to Azure" in
 # the README.
 config:
   azure-native:location: swedencentral
+  kibitzer:registry: the-backend-project
   # swedencentral has had no capacity for new Container Apps environments, see "Deploying to Azure" in the README
   kibitzer:engineLocation: uksouth
   kibitzer:llmApi: anthropic

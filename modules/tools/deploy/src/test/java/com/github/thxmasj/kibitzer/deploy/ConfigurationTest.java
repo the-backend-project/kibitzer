@@ -29,7 +29,7 @@ class ConfigurationTest {
         .filter(entry -> entry.getValue().stream().noneMatch(line -> line.trim().startsWith("default:")))
         .map(entry -> "kibitzer:" + entry.getKey())
         .toList();
-    assertThat(required).contains("kibitzer:engineKey", "kibitzer:credentialsKey").doesNotContain("kibitzer:apiImage");
+    assertThat(required).contains("kibitzer:engineKey", "kibitzer:credentialsKey").doesNotContain("kibitzer:apiImage", "kibitzer:release");
     assertThat(config("Pulumi.kibitzer.yaml").keySet()).containsAll(required);
   }
 

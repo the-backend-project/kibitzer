@@ -339,12 +339,20 @@ The API is given the engine service's URL as an output of the program, and both 
 The workflow [`deploy.yml`](.github/workflows/deploy.yml), started by hand under Actions with the tag of a release, or
 none for the latest, deploys the stack `kibitzer` with the reusable workflow
 [`deploy-azure.yml`](https://github.com/the-backend-project/agents/blob/main/.github/workflows/deploy-azure.yml) of the
-agents repository. It looks up the digest of each image of the release on ghcr.io and sets `apiImage` and
-`engineImage` to them, builds the program, logs in to Azure with OpenID Connect, runs `pulumi up` with the committed
-configuration, [`Pulumi.kibitzer.yaml`](modules/tools/deploy/Pulumi.kibitzer.yaml), and then
+agents repository. It sets `release` to the tag, builds the program, logs in to Azure with OpenID Connect, runs
+`pulumi up` with the committed configuration, [`Pulumi.kibitzer.yaml`](modules/tools/deploy/Pulumi.kibitzer.yaml), and
+then
 [`bin/check-azure.sh`](bin/check-azure.sh), which posts a game to the API and waits until it is analysed, and summed
 up if a model is configured, and checks that the engine service answers `401` to a game without its key. The packages
 must be public, as Container Apps pulls the image without a login (see [Releasing](#releasing)).
+
+The program finds the images of the release itself, with
+[`Release`](https://github.com/the-backend-project/deploy-azure#deploying-a-release) of deploy-azure: the packages
+`kibitzer-api` and `kibitzer-engine` in `ghcr.io/<registry>`, at the tag in `release`, or, when it is empty, at the
+highest version tag, `MAJOR.MINOR.PATCH`, that both have, so that a release whose images weren't both published is
+skipped. Each is pinned by its digest. So `pulumi up` deploys the same images on any machine as in the workflow, without
+being given digests. `apiImage` or `engineImage`, when set, is deployed instead, such as an image that isn't of a
+release. The stack outputs `release`, `apiImage` and `engineImage` say what was deployed.
 
 The GitHub environment `azure` it deploys from, with the Pulumi state in Blob Storage and the key in Key Vault which
 encrypts the secrets of the configuration, is set up once by `bin/bootstrap-github.sh` of deploy-azure, as an Owner of
@@ -369,7 +377,7 @@ git add modules/tools/deploy/Pulumi.kibitzer.yaml
 
 [`bin/configure-azure.sh`](bin/configure-azure.sh) creates the stack with the secrets provider, if it doesn't exist,
 and sets the region, `swedencentral` unless given after the stack, and those settings the stack doesn't have yet:
-`engineKey` and `credentialsKey`, made with `openssl rand`, `llmApi` from `LLM_API`, and `llmApiKey`, from
+`registry`, from `REGISTRY` or else `the-backend-project`, `engineKey` and `credentialsKey`, made with `openssl rand`, `llmApi` from `LLM_API`, and `llmApiKey`, from
 `LLM_API_KEY` or asked for, if `llmApi` is set. `ConfigurationTest` fails the build while `Pulumi.kibitzer.yaml` lacks a key that `Pulumi.yaml`
 requires.
 
@@ -384,19 +392,19 @@ Claude for the summaries, and deploy it, from the repository root:
 ```shell
 mvn package -pl :kibitzer-deploy -am -DskipTests
 LLM_API=anthropic LLM_API_KEY=<key> bin/configure-azure.sh <stack> [region]
-pulumi --cwd modules/tools/deploy --stack <stack> config set apiImage ghcr.io/the-backend-project/kibitzer-api@sha256:<digest>
-pulumi --cwd modules/tools/deploy --stack <stack> config set engineImage ghcr.io/the-backend-project/kibitzer-engine@sha256:<digest>
 pulumi --cwd modules/tools/deploy --stack <stack> up
 bin/check-azure.sh <stack>
 ```
 
-pinning each image by the digest which the summary of the release's run lists. `pulumi stack output url` is then the
-address of the page. Without `PULUMI_SECRETS_PROVIDER`, the secrets are encrypted by Pulumi's default provider. These
-are the settings of the stack, all but the images and the keys optional:
+which deploys the latest release, or the one set with `pulumi config set release <tag>`. `pulumi stack output url` is
+then the address of the page. Without `PULUMI_SECRETS_PROVIDER`, the secrets are encrypted by Pulumi's default
+provider. These are the settings of the stack, all but the keys optional:
 
 | Setting | Default | Description |
 |---|---|---|
-| `apiImage`, `engineImage` | | The images of the API and the engine service, pinned by digest, which `deploy.yml` sets for a release |
+| `release` | the latest | The tag of the release whose images are deployed, which `deploy.yml` sets. By default the highest version tag that both packages have. |
+| `registry` | `GITHUB_REPOSITORY_OWNER` | The owner of the packages of the releases in ghcr.io, `the-backend-project`, which `bin/configure-azure.sh` sets |
+| `apiImage`, `engineImage` | the release's | An image of the API or the engine service to deploy instead of the release's, such as one that isn't of a release |
 | `engineKey` | | The key of the engine service, `ENGINE_KEY` of both processes. Secret. |
 | `credentialsKey` | | `CREDENTIALS_KEY` of the API, which the users' API keys are sealed with. Secret. |
 | `llmApi` | none | `LLM_API` of the API, `anthropic` or `openai`, or none for no summaries. `anthropic` in the stack `kibitzer`. |
