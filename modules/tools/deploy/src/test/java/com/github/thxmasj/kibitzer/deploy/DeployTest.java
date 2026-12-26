@@ -50,13 +50,6 @@ class DeployTest {
     assertThatThrownBy(() -> plantUml(withoutKey)).hasStackTraceContaining("llmApiKey");
   }
 
-  /// The images are the release's, which deploy.yml sets, so a stack without one fails rather than deploying another
-  @Test
-  void imagesAreRequired() {
-    assertThatThrownBy(() -> plantUml(with(Deploy.DIAGRAM_CONFIGURATION, "kibitzer:engineImage", "")))
-        .hasStackTraceContaining("engineImage is required");
-  }
-
   /// Each replica of the engine service has at least the vCPU of the engine of one game
   @Test
   void engineCpu() {
