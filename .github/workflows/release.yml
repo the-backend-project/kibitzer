@@ -1,5 +1,7 @@
 name: Release
 
+# Publishes the images of a release, created by release-merged.yml for a merged pull request or by hand, and deploys
+# them (see "Releasing" and "Deploying each merged pull request" in the README)
 on:
   release:
     types: [created]
@@ -73,3 +75,21 @@ jobs:
           # A deployment pins the image by its digest
           digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
           echo "Published \`$image\` as \`$digest\`" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Deploys the release to the stack kibitzer once both images are published, as deploy.yml does by hand, whether the
+  # release was made by release-merged.yml for a merged pull request or by hand. The Pulumi program finds the images of
+  # the release on ghcr.io and pins them by digest.
+  deploy:
+    needs: images
+    uses: the-backend-project/agents/.github/workflows/deploy-azure.yml@main
+    permissions:
+      contents: read
+      id-token: write
+      packages: read
+    with:
+      working-directory: modules/tools/deploy
+      stack: kibitzer
+      maven-args: -pl :kibitzer-deploy -am
+      servers: github github-deploy-azure
+      config: release=${{ github.event.release.tag_name }}
+      check: bin/check-azure.sh "$STACK"
