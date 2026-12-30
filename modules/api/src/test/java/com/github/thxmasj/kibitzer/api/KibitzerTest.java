@@ -63,6 +63,7 @@ public class KibitzerTest {
     stubs.createContext("/engine/analyses", KibitzerTest::engine);
     stubs.createContext("/model/chat/completions", KibitzerTest::model);
     stubs.createContext("/provider/chat/completions", KibitzerTest::provider);
+    stubs.createContext("/chess.com/player/", exchange -> respond(exchange, 200, "{\"archives\": [\"https://api.chess.com/pub/player/fan/games/2026/12\"]}"));
     stubs.start();
     Kibitzer.migrate(config("testadmin", "Please_hide_me_too!"));
     config = config("testlogin", "Please_hide_me!");
@@ -70,7 +71,7 @@ public class KibitzerTest {
     var games = Kibitzer.games(config, sealer);
     HttpInbox inbox = Api.inbox(games, sealer);
     stateMachine = Kibitzer.stateMachine(config, inbox);
-    server = Kibitzer.serve(stateMachine, inbox, new Page(config.model(), games.providers()), config.port());
+    server = Kibitzer.serve(stateMachine, inbox, new Page(config.model(), games.providers()), new ChessCom(config.chessCom()), config.port());
   }
 
   @AfterAll
@@ -108,7 +109,8 @@ public class KibitzerTest {
     Config c = Config.fromEnvironment(env);
     // Gemini, as a user may choose it, at the stub
     return new Config(c.port(), c.database(), c.schema(), c.role(), c.engine(), c.engineKey(), c.analysisTimeout(), c.model(),
-        Map.of(Provider.Gemini, URI.create(stubUri + "/provider")), c.language(), c.maxTokens(), c.summaryTimeout(), c.credentialsKey());
+        Map.of(Provider.Gemini, URI.create(stubUri + "/provider")), c.language(), c.maxTokens(), c.summaryTimeout(), c.credentialsKey(),
+        URI.create(stubUri + "/chess.com"));
   }
 
   /// The engine service, which refuses a game with the illegal move Ke3, and analyses any other as the scholar's mate
@@ -304,6 +306,13 @@ public class KibitzerTest {
   public void whenAnUnknownGameIsLookedUpThenItIsNotFound() throws Exception {
     assertThat(get("/games/" + UUID.randomUUID()).statusCode()).isBetween(400, 499);
     assertThat(get("/games/not-an-id").statusCode()).isEqualTo(400);
+  }
+
+  @Test
+  public void whenGetTheGamesOfAPlayerOfChessComThenTheMonthsOfThem() throws Exception {
+    HttpResponse<String> response = get("/chess.com/fan/games");
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(DataType.objectMapper.readTree(response.body()).path("months").path(0).asString()).isEqualTo("2026/12");
   }
 
   @Test
