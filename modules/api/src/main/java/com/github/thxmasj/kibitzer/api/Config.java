@@ -18,6 +18,7 @@ import java.util.Map;
 /// @param language       the language of the summaries of the games whose submissions choose none
 /// @param maxTokens      the most tokens of a summary
 /// @param credentialsKey the key the credentials of the users' models are sealed with, or null for a random one
+/// @param chessCom       the base URI of the published data of chess.com, which the games to pick are read from
 record Config(
     int port,
     DatabaseClient.Config database,
@@ -31,7 +32,8 @@ record Config(
     String language,
     int maxTokens,
     Duration summaryTimeout,
-    String credentialsKey
+    String credentialsKey,
+    URI chessCom
 ) {
 
   static Config fromEnvironment(Map<String, String> env) {
@@ -49,7 +51,8 @@ record Config(
         language(env),
         maxTokens(env),
         Duration.ofSeconds(Long.parseLong(env.getOrDefault("SUMMARY_TIMEOUT_SECONDS", "300"))),
-        blankToNull(env.get("CREDENTIALS_KEY"))
+        blankToNull(env.get("CREDENTIALS_KEY")),
+        URI.create(env.getOrDefault("CHESS_COM_URL", "https://api.chess.com/pub"))
     );
   }
 
@@ -68,6 +71,7 @@ record Config(
         Map.of(),
         null,
         0,
+        null,
         null,
         null
     );

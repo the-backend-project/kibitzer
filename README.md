@@ -2,7 +2,7 @@
 
 Kibitzer takes chess games in the Portable Game Notation (PGN), has [Stockfish](https://stockfishchess.org) analyse and
 annotate every move, and then has a language model, run locally or online, comment on the game like a kibitzer: what
-each side did well and badly, and what to improve. Its page is a GUI to paste or upload a game, choose the model, the
+each side did well and badly, and what to improve. Its page is a GUI to paste or upload a game, or pick one of a player's games on chess.com, choose the model, the
 one of the server or one of Anthropic, OpenAI or Gemini with your own API key, and the language, Norwegian, English or
 Polish, which the page is shown in and the game summed up in, and follow the analysis.
 
@@ -70,11 +70,13 @@ The API:
 
 | Endpoint | Description |
 |---|---|
-| `GET /` | The page, a GUI to paste or upload a game, choose the model and the language, and follow its analysis. |
+| `GET /` | The page, a GUI to paste or upload a game, or pick one from chess.com, choose the model and the language, and follow its analysis. |
 | `GET /models` | The model configured, if any, as `configured`, and the `providers` a user may choose a model of, as JSON. |
 | `POST /games` | Takes one game in PGN, of at most 64 KB and 600 half-moves, and answers `202 Accepted` with its id, and where to look it up in `Location`, e.g. `/games/0198...`. The headers `LLM-Provider`, `LLM-Model` and `LLM-API-Key` choose a model of a provider with the user's key, and `Summary-Language` the language of the summary, see [Summaries](#summaries). Text which isn't one game in PGN, or a wrong choice of a model or a language, is answered with `400 Bad Request`. |
 | `GET /games/{id}` | The game as JSON: its `status`, as the state above, its `tags`, its `moves` with the evaluation and classification of each, the `white` and `black` play, the `annotatedPgn`, and the `summary` in Markdown, as far as they are done. |
 | `GET /games/{id}/pgn` | The annotated game in PGN, or `409 Conflict` if it isn't analysed. |
+| `GET /chess.com/{user}/games` | The `months` the player of chess.com has games in, as `yyyy/mm`, the latest first, as JSON, see [Games of chess.com](#games-of-chesscom). |
+| `GET /chess.com/{user}/games/{yyyy}/{mm}` | The `games` of standard chess the player played that month, the latest first, as JSON: for each its `url`, `endTime`, `timeClass`, `timeControl`, whether it was `rated`, the `white` and `black` player with their `username`, `rating` and `result`, the `color` of the player, the `opening` and the `pgn`. |
 | `GET /health` | Responds `200 OK` as long as the process is able to serve HTTP. It does not involve the database. |
 
 The engine service:
@@ -123,6 +125,22 @@ The engine image has Stockfish 19, the latest release, as the universal Linux ex
 chooses the fastest code the CPU supports when it starts. It is downloaded when the image is built and verified by the
 SHA-256 digest GitHub gives of the release asset. Locally, the engine service uses `stockfish` on the path, e.g. from
 `brew install stockfish`, or `STOCKFISH_PATH`.
+
+## Games of chess.com
+
+Rather than pasting a game, a user may pick one of the games of a player of chess.com, by the player's user name, on the
+page. The API reads them from the [published data](https://support.chess.com/en/articles/9650547-published-data-api)
+of chess.com, which needs no login, a month at a time, as chess.com publishes them, so that the page talks only to the
+API. The page shows the latest month, and the months before it until it has at least 30 games, with the date, the
+players and their ratings, the result for the player, the time control and the opening of each, and fetches older ones
+on request. It filters the games fetched by opponent, opening or date, time control and result, and a game picked is
+put in the text box, to be analysed as one pasted. Variants such as Chess960 are left out, as the engine service
+analyses standard chess only.
+
+chess.com refuses a client that doesn't say who it is, as curl with its default `User-Agent`, so the API sends one of
+its own, `kibitzer (+https://github.com/the-backend-project/kibitzer)`, and asks for one month at a time. A user name
+chess.com doesn't have is answered with `404 Not Found`, and chess.com failing or refusing with `502 Bad Gateway`, each
+with the `error`. Nothing of it is stored.
 
 ## Summaries
 
@@ -277,6 +295,7 @@ The API is configured by environment variables, those of the database as for the
 | `SUMMARY_LANGUAGE` | `Norwegian` | The language of the summaries of the games which choose none by `Summary-Language`, e.g. `English` |
 | `SUMMARY_TIMEOUT_SECONDS` | `300` | The longest a summary may take, after which it is requested again |
 | `USER_LLM_PROVIDERS` | `anthropic,openai,gemini` | The providers a user may choose a model of with a key of their own, or `none`, see [Models of the users](#models-of-the-users) |
+| `CHESS_COM_URL` | `https://api.chess.com/pub` | Base URI of the published data of chess.com, which the games to pick are read from, see [Games of chess.com](#games-of-chesscom) |
 | `CREDENTIALS_KEY` | A random key | The key the API keys of the users are sealed with, 32 bytes base64 encoded, e.g. from `openssl rand -base64 32`. The same for every process of the API, and kept secret. |
 
 The engine service is configured by:
@@ -343,8 +362,9 @@ agents repository. It sets `release` to the tag, builds the program, logs in to 
 `pulumi up` with the committed configuration, [`Pulumi.kibitzer.yaml`](modules/tools/deploy/Pulumi.kibitzer.yaml), and
 then
 [`bin/check-azure.sh`](bin/check-azure.sh), which posts a game to the API and waits until it is analysed, and summed
-up if a model is configured, and checks that the engine service answers `401` to a game without its key. The packages
-must be public, as Container Apps pulls the image without a login (see [Releasing](#releasing)).
+up if a model is configured, checks that the engine service answers `401` to a game without its key, and that the API
+reads the games of a player of chess.com from Azure, since chess.com is behind Cloudflare, which refuses some
+clients. The packages must be public, as Container Apps pulls the image without a login (see [Releasing](#releasing)).
 
 The program finds the images of the release itself, with
 [`Release`](https://github.com/the-backend-project/deploy-azure#deploying-a-release) of deploy-azure: the packages
