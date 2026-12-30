@@ -84,7 +84,7 @@ jobs:
       - name: Check that it reads the games of a player of chess.com
         run: |
           month=$(curl -sf localhost:8080/chess.com/hikaru/games | jq -er '.months[0]')
-          curl -sf "localhost:8080/chess.com/hikaru/games/$month" | jq -e '.games | length > 0 and (.games[0].pgn | length) > 0'
+          curl -sf "localhost:8080/chess.com/hikaru/games/$month" | jq -e '(.games | length) > 0 and (.games[0].pgn | length) > 0'
       # jq fails if no line is the event
       - name: Check that it writes its events for monitoring
         run: |
