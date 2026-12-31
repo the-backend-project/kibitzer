@@ -61,6 +61,9 @@ public record Analysis(
   /// @param centipawnLoss  how much worse the move is than the best one, in centipawns, from 0 to 2000
   /// @param winChanceLoss  how much the move lowers the chance of winning of the side making it, in percentage points
   /// @param classification how good the move is
+  /// @param uci            the move in UCI notation, e.g. `g1f3` or `e7e8q`, for a page to draw it on a board
+  /// @param bestUci        the move the engine found best, in UCI notation, or the move itself
+  /// @param fen            the position after the move, in the Forsyth–Edwards Notation (FEN)
   public record Move(
       int ply,
       int moveNumber,
@@ -70,7 +73,10 @@ public record Analysis(
       String evaluation,
       int centipawnLoss,
       double winChanceLoss,
-      Classification classification
+      Classification classification,
+      String uci,
+      String bestUci,
+      String fen
   ) {}
 
   /// The play of one side

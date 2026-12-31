@@ -89,6 +89,36 @@
   .chips button .meta { font-weight: normal; }
   #exPromotion[hidden], #exResult[hidden] { display: none; }
   #exPromotion button { font-size: 26px; padding: 2px 10px; line-height: 1.1; }
+  svg.graph.steps { cursor: pointer; }
+  .viewer { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+  .boardBox { display: flex; gap: 6px; flex: 0 1 380px; min-width: 240px; }
+  .stepBoard { position: relative; flex: 1; aspect-ratio: 1; container-type: inline-size;
+    display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); border-radius: 4px; overflow: hidden; user-select: none; }
+  .sq { position: relative; display: flex; align-items: center; justify-content: center; font-size: 10cqw; line-height: 1; background: #eedbb8; }
+  .sq.dark { background: #b58863; }
+  .sq.from::before, .sq.to::before { content: ""; position: absolute; inset: 0; background: var(--hl, #e3c84a); opacity: .45; }
+  .sq.from::before { opacity: .3; }
+  .sq .piece { position: relative; }
+  .sq .co { position: absolute; font: 600 2.2cqw system-ui, sans-serif; color: #1d1d1f; opacity: .6; }
+  .sq .co.file { right: 3%; bottom: 2%; } .sq .co.rank { left: 4%; top: 3%; }
+  .stepBoard svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .evalbar { position: relative; width: 14px; border-radius: 4px; overflow: hidden; background: #3a3a3c; border: 1px solid var(--line); }
+  .evalbar div { position: absolute; left: 0; right: 0; bottom: 0; background: #f2f2f0; transition: height .2s; }
+  .evalbar.flipped div { top: 0; bottom: auto; }
+  .viewerSide { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .nav { display: flex; gap: 6px; }
+  .nav button { padding: 6px 12px; background: var(--bg); color: var(--text); border: 1px solid var(--line); font-weight: 600; }
+  .nav button:last-child { margin-left: auto; }
+  .stepMove { font-size: 17px; font-weight: 600; }
+  .moveList { position: relative; max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px;
+    display: grid; grid-template-columns: 3em 1fr 1fr; align-content: start; font-variant-numeric: tabular-nums; }
+  .moveList .no { color: var(--muted); padding: 2px 6px; text-align: right; }
+  .mv { background: none; color: var(--text); font-weight: 500; text-align: left; padding: 2px 6px; border-radius: 4px; }
+  .mv[data-c=Inaccuracy] { color: var(--inaccuracy); } .mv[data-c=Mistake] { color: var(--mistake); } .mv[data-c=Blunder] { color: var(--blunder); }
+  .mv[data-c=Inaccuracy], .mv[data-c=Mistake], .mv[data-c=Blunder] { font-weight: 700; }
+  .mv.current { background: var(--accent); color: var(--accent-text); }
+  #moves tr[data-ply] { cursor: pointer; }
+  #moves tr.current td { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 </style>
 </head>
 <body>
@@ -228,6 +258,27 @@
       <svg id="graph" class="graph" viewBox="0 0 600 120" preserveAspectRatio="none" role="img" data-t-label="graph"></svg>
       <p class="meta" id="links"></p>
     </section>
+    <section id="boardSection" hidden>
+      <h2 data-t="moves"></h2>
+      <div class="viewer">
+        <div class="boardBox">
+          <div id="evalbar" class="evalbar"><div></div></div>
+          <div id="gameBoard" class="stepBoard" role="img"></div>
+        </div>
+        <div class="viewerSide">
+          <div class="nav">
+            <button type="button" id="first" data-t-label="firstPosition" data-t-title="firstPosition">⏮</button>
+            <button type="button" id="prev" data-t-label="previousMove" data-t-title="previousMove">◀</button>
+            <button type="button" id="next" data-t-label="nextMove" data-t-title="nextMove">▶</button>
+            <button type="button" id="last" data-t-label="lastPosition" data-t-title="lastPosition">⏭</button>
+            <button type="button" id="flip" data-t-label="flip" data-t-title="flip">⇅</button>
+          </div>
+          <div id="stepInfo" aria-live="polite"></div>
+          <div id="moveList" class="moveList"></div>
+        </div>
+      </div>
+      <p class="hint" data-t="boardHint"></p>
+    </section>
     <section id="summarySection" hidden>
       <h2 data-t="summary"></h2>
       <div id="summary" class="summary"></div>
@@ -344,6 +395,19 @@ const texts = {
     best: "Best",
     evaluation: "Vurdering",
     winChanceLost: "Tapt vinnersjanse",
+    moves: "Trekkene",
+    firstPosition: "Utgangsstillingen (Home)",
+    previousMove: "Forrige trekk (←)",
+    nextMove: "Neste trekk (→)",
+    lastPosition: "Sluttstillingen (End)",
+    boardHint: "Gå gjennom partiet med knappene eller piltastene, eller klikk på et trekk, et punkt i grafen eller en rad i tabellen nedenfor. Pilen viser trekket motoren fant best, der et annet ble spilt.",
+    startingPosition: "Utgangsstillingen",
+    halfMoves: "{n} halvtrekk. Gå fremover for å følge analysen.",
+    wasBest: "{move} var best",
+    lost: "{pp} pp tapt vinnersjanse",
+    positionAfter: "Stillingen etter {move}",
+    Best: "Beste trekk",
+    Good: "Godt trekk",
     by: "Av {model}"
   },
   en: {
@@ -439,6 +503,19 @@ const texts = {
     best: "Best",
     evaluation: "Evaluation",
     winChanceLost: "Winning chance lost",
+    moves: "Moves",
+    firstPosition: "Starting position (Home)",
+    previousMove: "Previous move (←)",
+    nextMove: "Next move (→)",
+    lastPosition: "Final position (End)",
+    boardHint: "Step through the game with the buttons or the arrow keys, or click a move, a point of the graph or a row of the table below. The arrow shows the move the engine found best, where another was played.",
+    startingPosition: "Starting position",
+    halfMoves: "{n} half-moves. Step forward to follow the analysis.",
+    wasBest: "{move} was best",
+    lost: "{pp} pp of winning chance lost",
+    positionAfter: "The position after {move}",
+    Best: "Best move",
+    Good: "Good move",
     by: "By {model}"
   },
   pl: {
@@ -534,6 +611,19 @@ const texts = {
     best: "Najlepszy",
     evaluation: "Ocena",
     winChanceLost: "Utracona szansa na wygraną",
+    moves: "Ruchy",
+    firstPosition: "Pozycja wyjściowa (Home)",
+    previousMove: "Poprzedni ruch (←)",
+    nextMove: "Następny ruch (→)",
+    lastPosition: "Pozycja końcowa (End)",
+    boardHint: "Przechodź przez partię przyciskami lub strzałkami albo kliknij ruch, punkt wykresu lub wiersz tabeli poniżej. Strzałka pokazuje ruch, który silnik uznał za najlepszy, jeśli zagrano inny.",
+    startingPosition: "Pozycja wyjściowa",
+    halfMoves: "Półruchy: {n}. Idź do przodu, aby śledzić analizę.",
+    wasBest: "{move} był najlepszy",
+    lost: "{pp} pp utraconej szansy na wygraną",
+    positionAfter: "Pozycja po {move}",
+    Best: "Najlepszy ruch",
+    Good: "Dobry ruch",
     by: "Model: {model}"
   }
 };
@@ -551,6 +641,7 @@ function translate() {
   for (const element of document.querySelectorAll("[data-t]")) element.textContent = t(element.dataset.t);
   for (const element of document.querySelectorAll("[data-t-label]")) element.setAttribute("aria-label", t(element.dataset.tLabel));
   for (const element of document.querySelectorAll("[data-t-placeholder]")) element.placeholder = t(element.dataset.tPlaceholder);
+  for (const element of document.querySelectorAll("[data-t-title]")) element.title = t(element.dataset.tTitle);
 }
 
 function escapeHtml(s) {
@@ -1027,7 +1118,8 @@ function show() {
   $("form").hidden = !!id;
   $("result").hidden = !id;
   if (id) {
-    for (const s of ["sidesSection", "summarySection", "movesSection"]) $(s).hidden = true;
+    for (const s of ["sidesSection", "boardSection", "summarySection", "movesSection"]) $(s).hidden = true;
+    viewer.id = null;
     $("title").textContent = t("gameTitle");
     $("subtitle").textContent = "";
     poll(id, Date.now());
@@ -1081,9 +1173,10 @@ function render(r, started) {
     const errors = (r.moves || []).filter(m => ["Inaccuracy", "Mistake", "Blunder"].includes(m.classification));
     $("movesSection").hidden = errors.length === 0;
     $("moves").innerHTML = `<tr><th>${t("move")}</th><th></th><th>${t("best")}</th><th class="num">${t("evaluation")}</th><th class="num">${t("winChanceLost")}</th></tr>`
-      + errors.map(m => `<tr><td>${m.moveNumber}${m.white ? "." : "..."} ${escapeHtml(m.san)}</td>`
+      + errors.map(m => `<tr data-ply="${m.ply}"><td>${m.moveNumber}${m.white ? "." : "..."} ${escapeHtml(m.san)}</td>`
         + `<td><span class="tag ${m.classification}">${t(m.classification)}</span></td>`
         + `<td>${escapeHtml(m.best)}</td><td class="num">${escapeHtml(m.evaluation)}</td><td class="num">${m.winChanceLoss} pp</td></tr>`).join("");
+    showBoard(r);
   }
   if (r.summary) {
     $("summarySection").hidden = false;
@@ -1093,20 +1186,165 @@ function render(r, started) {
 }
 
 // The evaluation after every move, from white's side, clamped to ±5 pawns, mates at the ends
+function pawns(evaluation) {
+  const e = String(evaluation);
+  if (e.startsWith("#")) return e.startsWith("#-") ? -5 : 5;
+  const v = parseFloat(e);
+  return isNaN(v) ? 0 : Math.max(-5, Math.min(5, v));
+}
+
 function graph(moves) {
-  const values = moves.map(m => {
-    const e = String(m.evaluation);
-    if (e.startsWith("#")) return e.startsWith("#-") ? -5 : 5;
-    const v = parseFloat(e);
-    return isNaN(v) ? 0 : Math.max(-5, Math.min(5, v));
-  });
+  const values = moves.map(m => pawns(m.evaluation));
   if (values.length < 2) { $("graph").innerHTML = ""; return; }
   const x = i => (i / (values.length - 1)) * 600, y = v => 60 - v * 11;
   const points = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   $("graph").innerHTML = `<polygon points="0,60 ${points} 600,60" fill="currentColor" opacity="0.18"/>`
     + `<polyline points="${points}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`
-    + `<line x1="0" y1="60" x2="600" y2="60" stroke="currentColor" opacity="0.3" vector-effect="non-scaling-stroke"/>`;
+    + `<line x1="0" y1="60" x2="600" y2="60" stroke="currentColor" opacity="0.3" vector-effect="non-scaling-stroke"/>`
+    + `<line id="marker" x1="0" y1="0" x2="0" y2="120" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" visibility="hidden"/>`;
 }
+
+// The board, to step through the game: the position after each move, the move highlighted in the colour of its
+// classification, and an arrow for the best move where the move was another. Analyses made before the moves had
+// their positions have no board.
+const startingPosition = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const viewer = { id: null, moves: [], start: startingPosition, step: 0, flipped: false };
+
+function showBoard(r) {
+  const moves = r.moves || [];
+  if (!moves.length || !moves.every(m => m.fen && m.uci)) return;
+  $("boardSection").hidden = false;
+  $("graph").classList.add("steps");
+  if (viewer.id !== r.id) {
+    const tags = r.tags || {};
+    viewer.id = r.id;
+    viewer.moves = moves;
+    viewer.start = (tags.SetUp === "1" || tags.FEN) && tags.FEN ? tags.FEN : startingPosition;
+    viewer.step = 0;
+    let html = "";
+    moves.forEach((m, i) => {
+      if (m.white || i === 0)
+        html += `<span class="no">${m.moveNumber}.</span>` + (m.white ? "" : `<span class="mv">…</span>`);
+      const symbol = { Inaccuracy: "?!", Mistake: "?", Blunder: "??" }[m.classification] ?? "";
+      html += `<button type="button" class="mv" data-step="${i + 1}" data-c="${m.classification}">${escapeHtml(m.san + symbol)}</button>`;
+    });
+    $("moveList").innerHTML = html;
+  }
+  step(viewer.step);
+}
+
+// The squares of a FEN, by index file + 8 * rank, from a1
+function squares(fen) {
+  const board = new Array(64).fill(null);
+  fen.split(" ")[0].split("/").forEach((row, i) => {
+    let file = 0;
+    for (const c of row) {
+      if (/\d/.test(c)) file += +c;
+      else board[file++ + 8 * (7 - i)] = c;
+    }
+  });
+  return board;
+}
+
+const index = square => (square.charCodeAt(0) - 97) + 8 * (square.charCodeAt(1) - 49);
+
+function step(n) {
+  const moves = viewer.moves;
+  viewer.step = n = Math.max(0, Math.min(moves.length, n));
+  const move = n > 0 ? moves[n - 1] : null;
+  const board = squares(move ? move.fen : viewer.start);
+  const from = move ? index(move.uci.slice(0, 2)) : -1, to = move ? index(move.uci.slice(2, 4)) : -1;
+  const colour = move && ["Inaccuracy", "Mistake", "Blunder"].includes(move.classification) ? `var(--${move.classification.toLowerCase()})` : null;
+  const view = (file, rank) => viewer.flipped ? [7 - file, rank] : [file, 7 - rank];
+  let html = "";
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const file = viewer.flipped ? 7 - col : col, rank = viewer.flipped ? row : 7 - row, i = file + 8 * rank;
+      const piece = board[i];
+      const classes = ["sq", (file + rank) % 2 === 0 ? "dark" : "", i === from ? "from" : "", i === to ? "to" : ""].join(" ");
+      html += `<div class="${classes}"${(i === from || i === to) && colour ? ` style="--hl:${colour}"` : ""}>`
+        + (row === 7 ? `<span class="co file">${"abcdefgh"[file]}</span>` : "")
+        + (col === 0 ? `<span class="co rank">${rank + 1}</span>` : "")
+        + (piece ? `<span class="piece ${piece === piece.toUpperCase() ? "w" : "b"}">${glyphs[piece.toLowerCase()]}\uFE0E</span>` : "")
+        + "</div>";
+    }
+  }
+  if (move && move.bestUci && move.bestUci !== move.uci) {
+    const [x1, y1] = view(index(move.bestUci.slice(0, 2)) % 8, Math.floor(index(move.bestUci.slice(0, 2)) / 8));
+    const [x2, y2] = view(index(move.bestUci.slice(2, 4)) % 8, Math.floor(index(move.bestUci.slice(2, 4)) / 8));
+    const length = Math.hypot(x2 - x1, y2 - y1), shorten = 0.3 / length;
+    html += `<svg viewBox="0 0 8 8" aria-hidden="true"><defs><marker id="head" markerWidth="3" markerHeight="3" refX="1.5" refY="1.5" orient="auto">`
+      + `<path d="M0,0 L3,1.5 L0,3 z" fill="#2b6cb0"/></marker></defs>`
+      + `<line x1="${x1 + .5}" y1="${y1 + .5}" x2="${x2 + .5 - (x2 - x1) * shorten}" y2="${y2 + .5 - (y2 - y1) * shorten}" `
+      + `stroke="#2b6cb0" stroke-width="0.18" stroke-linecap="round" opacity="0.85" marker-end="url(#head)"/></svg>`;
+  }
+  $("gameBoard").innerHTML = html;
+
+  const name = m => `${m.moveNumber}${m.white ? "." : "..."} ${m.san}`;
+  let info, label;
+  if (!move) {
+    info = `<div class="stepMove">${escapeHtml(t("startingPosition"))}</div><div class="meta">${escapeHtml(t("halfMoves", { n: moves.length }))}</div>`;
+    label = t("startingPosition");
+  } else {
+    const error = ["Inaccuracy", "Mistake", "Blunder"].includes(move.classification);
+    const facts = [`${t("evaluation")} ${move.evaluation}`];
+    if (move.best !== move.san) facts.push(t("wasBest", { move: move.best }));
+    if (move.winChanceLoss > 0) facts.push(t("lost", { pp: move.winChanceLoss }));
+    info = `<div class="stepMove">${escapeHtml(name(move))} `
+      + (error ? `<span class="tag ${move.classification}">${escapeHtml(t(move.classification))}</span>` : `<span class="meta">${escapeHtml(t(move.classification))}</span>`)
+      + `</div><div class="meta">${escapeHtml(facts.join(" · "))}</div>`;
+    label = [t("positionAfter", { move: name(move) }), t(move.classification).toLowerCase()].concat(move.best !== move.san ? [t("wasBest", { move: move.best })] : []).join(", ");
+  }
+  $("stepInfo").innerHTML = info;
+  $("gameBoard").setAttribute("aria-label", label);
+
+  const v = move ? pawns(move.evaluation) : 0;
+  $("evalbar").classList.toggle("flipped", viewer.flipped);
+  $("evalbar").firstElementChild.style.height = (50 + v * 10) + "%";
+  $("evalbar").title = t("evaluation") + (move ? " " + move.evaluation : "");
+
+  for (const b of $("moveList").querySelectorAll(".mv.current")) b.classList.remove("current");
+  const current = $("moveList").querySelector(`[data-step="${n}"]`);
+  if (current) {
+    current.classList.add("current");
+    const list = $("moveList"), top = current.offsetTop;
+    if (top < list.scrollTop || top + current.offsetHeight > list.scrollTop + list.clientHeight)
+      list.scrollTop = top - list.clientHeight / 2;
+  } else if (n === 0) $("moveList").scrollTop = 0;
+  for (const tr of $("moves").querySelectorAll("tr[data-ply]")) tr.classList.toggle("current", +tr.dataset.ply === n);
+  const marker = $("marker");
+  if (marker) {
+    const x = moves.length > 1 ? ((n - 1) / (moves.length - 1)) * 600 : 0;
+    marker.setAttribute("x1", x); marker.setAttribute("x2", x);
+    marker.setAttribute("visibility", n > 0 ? "visible" : "hidden");
+  }
+  $("first").disabled = $("prev").disabled = n === 0;
+  $("next").disabled = $("last").disabled = n === moves.length;
+}
+
+$("first").addEventListener("click", () => step(0));
+$("prev").addEventListener("click", () => step(viewer.step - 1));
+$("next").addEventListener("click", () => step(viewer.step + 1));
+$("last").addEventListener("click", () => step(viewer.moves.length));
+$("flip").addEventListener("click", () => { viewer.flipped = !viewer.flipped; step(viewer.step); });
+$("moveList").addEventListener("click", e => { const b = e.target.closest("[data-step]"); if (b) step(+b.dataset.step); });
+$("moves").addEventListener("click", e => {
+  const tr = e.target.closest("tr[data-ply]");
+  if (tr && !$("boardSection").hidden) { step(+tr.dataset.ply); $("boardSection").scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+});
+$("graph").addEventListener("click", e => {
+  if ($("boardSection").hidden || viewer.moves.length < 2) return;
+  const box = $("graph").getBoundingClientRect();
+  step(Math.round(((e.clientX - box.left) / box.width) * (viewer.moves.length - 1)) + 1);
+});
+document.addEventListener("keydown", e => {
+  if ($("boardSection").hidden || $("result").hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.target.closest("input, textarea, select")) return;
+  const to = { ArrowLeft: viewer.step - 1, ArrowRight: viewer.step + 1, Home: 0, End: viewer.moves.length }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  step(to);
+});
 
 translate();
 loadModels();

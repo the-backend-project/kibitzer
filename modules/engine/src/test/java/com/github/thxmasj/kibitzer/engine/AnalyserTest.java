@@ -51,6 +51,9 @@ public class AnalyserTest {
     assertThat(blunder.white()).isFalse();
     assertThat(blunder.moveNumber()).isEqualTo(3);
     assertThat(blunder.best()).isIn("g6", "Qe7", "Qf6");
+    assertThat(blunder.uci()).isEqualTo("g8f6");
+    assertThat(blunder.bestUci()).isIn("g7g6", "d8e7", "d8f6");
+    assertThat(blunder.fen()).startsWith("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq");
     assertThat(analysis.moves().get(6).evaluation()).isEqualTo("#0");
     assertThat(analysis.black().blunders()).isEqualTo(1);
     assertThat(analysis.white().blunders()).isZero();
@@ -71,6 +74,9 @@ public class AnalyserTest {
         """));
     assertThat(analysis.moves()).extracting(Move::san).containsExactly("Ra8#");
     assertThat(analysis.moves().getFirst().classification()).isEqualTo(Classification.Best);
+    assertThat(analysis.moves().getFirst().uci()).isEqualTo("a1a8");
+    assertThat(analysis.moves().getFirst().bestUci()).isEqualTo("a1a8");
+    assertThat(analysis.moves().getFirst().fen()).startsWith("R5k1/5ppp/8/8/8/8/5PPP/6K1 b - -");
   }
 
   @Test

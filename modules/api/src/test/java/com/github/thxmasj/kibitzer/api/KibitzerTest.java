@@ -134,8 +134,10 @@ public class KibitzerTest {
         Pgn.read(pgn).tags(),
         "1-0",
         List.of(
-            new Move(5, 3, true, "Qh5", "Nf3", "-0.33", 60, 3.1, Classification.Good),
-            new Move(6, 3, false, "Nf6", "g6", "#1", 1300, 50, Classification.Blunder)
+            new Move(5, 3, true, "Qh5", "Nf3", "-0.33", 60, 3.1, Classification.Good,
+                "d1h5", "g1f3", "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3"),
+            new Move(6, 3, false, "Nf6", "g6", "#1", 1300, 50, Classification.Blunder,
+                "g8f6", "g7g6", "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4")
         ),
         new Side(90, 30, 0, 0, 0),
         new Side(40, 200, 0, 0, 1),
@@ -190,6 +192,8 @@ public class KibitzerTest {
     assertThat(report.path("tags").path("White").asString()).isEqualTo("Scholar");
     assertThat(report.path("black").path("blunders").asInt()).isEqualTo(1);
     assertThat(report.path("moves").path(1).path("classification").asString()).isEqualTo("Blunder");
+    assertThat(report.path("moves").path(1).path("bestUci").asString()).isEqualTo("g7g6");
+    assertThat(report.path("moves").path(1).path("fen").asString()).startsWith("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/");
     assertThat(report.path("summary").asString()).isEqualTo("**Oversikt**: Svart overså matt.");
     assertThat(report.path("summaryModel").asString()).isEqualTo("local-model");
 
