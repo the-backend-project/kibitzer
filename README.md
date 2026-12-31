@@ -316,9 +316,11 @@ The migrate admin process, `kibitzer-api migrate`, reads the variables of the da
 ## Releasing
 
 A release publishes the images of the processes to the GitHub Container Registry, so that a deployment, e.g. to Azure
-Functions or Azure Container Apps, takes an image built by CI for a known version instead of building one. Someone who
-can write to the repository makes it from `main`, once the build of `main` has passed, by creating a GitHub release
-whose tag is the version, without a `v`. The workflow `release.yml` then sets the version of the modules to the tag,
+Functions or Azure Container Apps, takes an image built by CI for a known version instead of building one. A release is
+made for each pull request merged that changes what kibitzer runs, see
+[Deploying each merged pull request](#deploying-each-merged-pull-request), or by someone who can write to the
+repository, from `main` once its build has passed, by creating a GitHub release whose tag is the version, without a `v`.
+The workflow `release.yml` then sets the version of the modules to the tag,
 builds the jars, and builds and pushes each image for `linux/amd64`, without quick build mode, labelled with the
 repository and the version:
 
@@ -333,6 +335,34 @@ up to three times, 30, 60 and 90 seconds later, as it denies the first push of a
 up. If an image still fails to build or push, re-run the failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
 pushed, and the workflow's token can't change that, so after the first release an owner of the organization makes both
 packages public, under Package settings, Danger Zone, Change visibility, as for the images of the backend project.
+Once both images are published, `release.yml` deploys the release to Azure, as in
+[Deploying a release](#deploying-a-release).
+
+### Deploying each merged pull request
+
+A pull request merged into `main` is released and deployed if it changes what kibitzer runs, as its title says. The pull
+requests are squash-merged with their titles as the commits' titles, which are
+[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), such as `feat: Pick games from chess.com on the
+page`, and the workflow [Check the title](.github/workflows/check-title.yml) checks the title of a pull request:
+
+| Type | Released and deployed | Version |
+|---|---|---|
+| `feat` | Yes | The next minor version |
+| `fix`, `perf`, `revert` | Yes | The next patch version |
+| `docs`, `test`, `ci`, `build`, `refactor`, `style`, `chore` | No | |
+| A title without one of the types | No, and the run warns of it | |
+
+A breaking change, marked by `!` after the type, as in `feat!: ...`, raises the minor version below 1.0.0, and the major
+version after it. Once the build of `main` passes, the workflow
+[`release-merged.yml`](.github/workflows/release-merged.yml) creates the release on the commit, with the reusable
+workflow `release-app.yml` of the agents repository, if the commits since the last release call for it, and the
+release starts `release.yml`, which publishes the images and deploys them. So two pull requests merged one after the
+other are released in order, and a `docs:` pull request merged after a `fix:` one releases the fix, once the build of
+the `docs:` commit passes. The release is created with a token of the organization's GitHub App, as one created with
+the workflow's own token wouldn't start `release.yml`, so the repository needs the variable `SYNC_APP_CLIENT_ID` and the
+secret `SYNC_APP_PRIVATE_KEY`; see
+[Deploying each merged pull request](https://github.com/the-backend-project/agents#deploying-each-merged-pull-request)
+in the agents repository.
 
 ## Deploying to Azure
 
@@ -355,8 +385,9 @@ The API is given the engine service's URL as an output of the program, and both 
 
 ### Deploying a release
 
-The workflow [`deploy.yml`](.github/workflows/deploy.yml), started by hand under Actions with the tag of a release, or
-none for the latest, deploys the stack `kibitzer` with the reusable workflow
+Each release is deployed by `release.yml` once its images are published (see [Releasing](#releasing)), and an earlier
+release can be deployed again by hand, with the workflow [`deploy.yml`](.github/workflows/deploy.yml), started under
+Actions with the tag of a release, or none for the latest. Both deploy the stack `kibitzer` with the reusable workflow
 [`deploy-azure.yml`](https://github.com/the-backend-project/agents/blob/main/.github/workflows/deploy-azure.yml) of the
 agents repository. It sets `release` to the tag, builds the program, logs in to Azure with OpenID Connect, runs
 `pulumi up` with the committed configuration, [`Pulumi.kibitzer.yaml`](modules/tools/deploy/Pulumi.kibitzer.yaml), and
