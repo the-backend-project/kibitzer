@@ -57,6 +57,7 @@
   .summary p, .summary ul, .summary ol { margin: 0 0 10px; }
   .summary code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
   .tag { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 4px; padding: 0 6px; color: #fff; }
+  .Best { background: var(--accent); } .Good { background: var(--muted); }
   .Inaccuracy { background: var(--inaccuracy); } .Mistake { background: var(--mistake); } .Blunder { background: var(--blunder); }
   svg.graph { width: 100%; height: 120px; display: block; margin-top: 16px; }
   .meta { color: var(--muted); font-size: 13px; }
@@ -117,8 +118,11 @@
   .mv[data-c=Inaccuracy] { color: var(--inaccuracy); } .mv[data-c=Mistake] { color: var(--mistake); } .mv[data-c=Blunder] { color: var(--blunder); }
   .mv[data-c=Inaccuracy], .mv[data-c=Mistake], .mv[data-c=Blunder] { font-weight: 700; }
   .mv.current { background: var(--accent); color: var(--accent-text); }
-  #moves tr[data-ply] { cursor: pointer; }
-  #moves tr.current td { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .mv .dot, .legend .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: 5px; vertical-align: middle; }
+  .mv.current .dot { box-shadow: 0 0 0 1.5px var(--accent-text); }
+  .legend { display: flex; gap: 4px 12px; flex-wrap: wrap; }
+  .legend .dot { margin: 0 4px 0 0; }
+  .boardBox[hidden], .nav button[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -261,7 +265,7 @@
     <section id="boardSection" hidden>
       <h2 data-t="moves"></h2>
       <div class="viewer">
-        <div class="boardBox">
+        <div id="boardBox" class="boardBox">
           <div id="evalbar" class="evalbar"><div></div></div>
           <div id="gameBoard" class="stepBoard" role="img"></div>
         </div>
@@ -275,6 +279,7 @@
           </div>
           <div id="stepInfo" aria-live="polite"></div>
           <div id="moveList" class="moveList"></div>
+          <div id="legend" class="legend meta"></div>
         </div>
       </div>
       <p class="hint" data-t="boardHint"></p>
@@ -283,10 +288,6 @@
       <h2 data-t="summary"></h2>
       <div id="summary" class="summary"></div>
       <p id="summaryModel" class="meta"></p>
-    </section>
-    <section id="movesSection" hidden>
-      <h2 data-t="errors"></h2>
-      <table id="moves"></table>
     </section>
   </div>
 </main>
@@ -362,7 +363,6 @@ const texts = {
     play: "Spillet",
     graph: "Vurderingen etter hvert trekk, fra hvits side",
     summary: "Oppsummering",
-    errors: "Unøyaktigheter, feil og bukker",
     configured: "Modellen til denne serveren, {model}",
     none: "Ingen modell: bare analyser partiet",
     own: "En egen modell, med min API-nøkkel",
@@ -391,16 +391,13 @@ const texts = {
     depth: "dybde",
     download: "Last ned den kommenterte PGN-en",
     link: "Lenke til denne analysen",
-    move: "Trekk",
-    best: "Best",
     evaluation: "Vurdering",
-    winChanceLost: "Tapt vinnersjanse",
     moves: "Trekkene",
     firstPosition: "Utgangsstillingen (Home)",
     previousMove: "Forrige trekk (←)",
     nextMove: "Neste trekk (→)",
     lastPosition: "Sluttstillingen (End)",
-    boardHint: "Gå gjennom partiet med knappene eller piltastene, eller klikk på et trekk, et punkt i grafen eller en rad i tabellen nedenfor. Pilen viser trekket motoren fant best, der et annet ble spilt.",
+    boardHint: "Gå gjennom partiet med knappene eller piltastene, eller klikk på et trekk eller et punkt i grafen. Hvert trekk er merket med hvor godt det er. Pilen viser trekket motoren fant best, der et annet ble spilt.",
     startingPosition: "Utgangsstillingen",
     halfMoves: "{n} halvtrekk. Gå fremover for å følge analysen.",
     wasBest: "{move} var best",
@@ -470,7 +467,6 @@ const texts = {
     play: "Play",
     graph: "Evaluation after every move, from white's side",
     summary: "Summary",
-    errors: "Inaccuracies, mistakes and blunders",
     configured: "The model of this server, {model}",
     none: "No model: analyse the game only",
     own: "A model of my own, with my API key",
@@ -499,16 +495,13 @@ const texts = {
     depth: "depth",
     download: "Download the annotated PGN",
     link: "Link to this analysis",
-    move: "Move",
-    best: "Best",
     evaluation: "Evaluation",
-    winChanceLost: "Winning chance lost",
     moves: "Moves",
     firstPosition: "Starting position (Home)",
     previousMove: "Previous move (←)",
     nextMove: "Next move (→)",
     lastPosition: "Final position (End)",
-    boardHint: "Step through the game with the buttons or the arrow keys, or click a move, a point of the graph or a row of the table below. The arrow shows the move the engine found best, where another was played.",
+    boardHint: "Step through the game with the buttons or the arrow keys, or click a move or a point of the graph. Each move is marked with how good it is. The arrow shows the move the engine found best, where another was played.",
     startingPosition: "Starting position",
     halfMoves: "{n} half-moves. Step forward to follow the analysis.",
     wasBest: "{move} was best",
@@ -578,7 +571,6 @@ const texts = {
     play: "Gra",
     graph: "Ocena po każdym ruchu, z perspektywy białych",
     summary: "Podsumowanie",
-    errors: "Niedokładności, błędy i grube błędy",
     configured: "Model tego serwera, {model}",
     none: "Bez modelu: tylko analiza partii",
     own: "Własny model, z moim kluczem API",
@@ -607,16 +599,13 @@ const texts = {
     depth: "głębokość",
     download: "Pobierz PGN z komentarzami",
     link: "Link do tej analizy",
-    move: "Ruch",
-    best: "Najlepszy",
     evaluation: "Ocena",
-    winChanceLost: "Utracona szansa na wygraną",
     moves: "Ruchy",
     firstPosition: "Pozycja wyjściowa (Home)",
     previousMove: "Poprzedni ruch (←)",
     nextMove: "Następny ruch (→)",
     lastPosition: "Pozycja końcowa (End)",
-    boardHint: "Przechodź przez partię przyciskami lub strzałkami albo kliknij ruch, punkt wykresu lub wiersz tabeli poniżej. Strzałka pokazuje ruch, który silnik uznał za najlepszy, jeśli zagrano inny.",
+    boardHint: "Przechodź przez partię przyciskami lub strzałkami albo kliknij ruch lub punkt wykresu. Każdy ruch jest oznaczony według tego, jak jest dobry. Strzałka pokazuje ruch, który silnik uznał za najlepszy, jeśli zagrano inny.",
     startingPosition: "Pozycja wyjściowa",
     halfMoves: "Półruchy: {n}. Idź do przodu, aby śledzić analizę.",
     wasBest: "{move} był najlepszy",
@@ -1118,7 +1107,7 @@ function show() {
   $("form").hidden = !!id;
   $("result").hidden = !id;
   if (id) {
-    for (const s of ["sidesSection", "boardSection", "summarySection", "movesSection"]) $(s).hidden = true;
+    for (const s of ["sidesSection", "boardSection", "summarySection"]) $(s).hidden = true;
     viewer.id = null;
     $("title").textContent = t("gameTitle");
     $("subtitle").textContent = "";
@@ -1170,12 +1159,6 @@ function render(r, started) {
     $("links").innerHTML = `${escapeHtml(r.engine ?? "")}, ${t("depth")} ${escapeHtml(r.depth ?? "")} · `
       + `<a href="/games/${encodeURIComponent(r.id)}/pgn" download="${escapeHtml(r.id)}.pgn">${t("download")}</a> · `
       + `<a href="#${encodeURIComponent(r.id)}">${t("link")}</a>`;
-    const errors = (r.moves || []).filter(m => ["Inaccuracy", "Mistake", "Blunder"].includes(m.classification));
-    $("movesSection").hidden = errors.length === 0;
-    $("moves").innerHTML = `<tr><th>${t("move")}</th><th></th><th>${t("best")}</th><th class="num">${t("evaluation")}</th><th class="num">${t("winChanceLost")}</th></tr>`
-      + errors.map(m => `<tr data-ply="${m.ply}"><td>${m.moveNumber}${m.white ? "." : "..."} ${escapeHtml(m.san)}</td>`
-        + `<td><span class="tag ${m.classification}">${t(m.classification)}</span></td>`
-        + `<td>${escapeHtml(m.best)}</td><td class="num">${escapeHtml(m.evaluation)}</td><td class="num">${m.winChanceLoss} pp</td></tr>`).join("");
     showBoard(r);
   }
   if (r.summary) {
@@ -1205,30 +1188,39 @@ function graph(moves) {
 }
 
 // The board, to step through the game: the position after each move, the move highlighted in the colour of its
-// classification, and an arrow for the best move where the move was another. Analyses made before the moves had
-// their positions have no board.
+// classification, and an arrow for the best move where the move was another, beside the list of the moves, each
+// marked with its classification. Analyses made before the moves had their positions have the list without the board.
 const startingPosition = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-const viewer = { id: null, moves: [], start: startingPosition, step: 0, flipped: false };
+const viewer = { id: null, language: null, moves: [], board: false, start: startingPosition, step: 0, flipped: false };
+const classifications = ["Best", "Good", "Inaccuracy", "Mistake", "Blunder"];
+const symbols = { Inaccuracy: "?!", Mistake: "?", Blunder: "??" };
 
 function showBoard(r) {
   const moves = r.moves || [];
-  if (!moves.length || !moves.every(m => m.fen && m.uci)) return;
+  if (!moves.length) return;
   $("boardSection").hidden = false;
   $("graph").classList.add("steps");
-  if (viewer.id !== r.id) {
+  if (viewer.id !== r.id || viewer.language !== language) {
     const tags = r.tags || {};
+    if (viewer.id !== r.id) viewer.step = 0;
     viewer.id = r.id;
+    viewer.language = language;
     viewer.moves = moves;
+    viewer.board = moves.every(m => m.fen && m.uci);
+    $("boardBox").hidden = $("flip").hidden = !viewer.board;
     viewer.start = (tags.SetUp === "1" || tags.FEN) && tags.FEN ? tags.FEN : startingPosition;
-    viewer.step = 0;
     let html = "";
     moves.forEach((m, i) => {
       if (m.white || i === 0)
         html += `<span class="no">${m.moveNumber}.</span>` + (m.white ? "" : `<span class="mv">…</span>`);
-      const symbol = { Inaccuracy: "?!", Mistake: "?", Blunder: "??" }[m.classification] ?? "";
-      html += `<button type="button" class="mv" data-step="${i + 1}" data-c="${m.classification}">${escapeHtml(m.san + symbol)}</button>`;
+      const c = m.classification, name = t(c);
+      html += `<button type="button" class="mv" data-step="${i + 1}" data-c="${c}" title="${escapeHtml(name)}" aria-label="${escapeHtml(`${m.san}, ${name}`)}">`
+        + `${escapeHtml(m.san + (symbols[c] ?? ""))}<span class="dot ${c}" aria-hidden="true"></span></button>`;
     });
     $("moveList").innerHTML = html;
+    const count = c => moves.filter(m => m.classification === c).length;
+    $("legend").innerHTML = classifications.filter(count)
+      .map(c => `<span><span class="dot ${c}"></span>${escapeHtml(t(c))}${symbols[c] ? " " + symbols[c] : ""} (${count(c)})</span>`).join("");
   }
   step(viewer.step);
 }
@@ -1252,6 +1244,13 @@ function step(n) {
   const moves = viewer.moves;
   viewer.step = n = Math.max(0, Math.min(moves.length, n));
   const move = n > 0 ? moves[n - 1] : null;
+  if (viewer.board) drawBoard(move);
+  info(move, moves.length);
+  select(n, moves.length);
+}
+
+// The position after the move, or the starting position if none, with the move and the best move drawn
+function drawBoard(move) {
   const board = squares(move ? move.fen : viewer.start);
   const from = move ? index(move.uci.slice(0, 2)) : -1, to = move ? index(move.uci.slice(2, 4)) : -1;
   const colour = move && ["Inaccuracy", "Mistake", "Blunder"].includes(move.classification) ? `var(--${move.classification.toLowerCase()})` : null;
@@ -1279,25 +1278,31 @@ function step(n) {
       + `stroke="#2b6cb0" stroke-width="0.18" stroke-linecap="round" opacity="0.85" marker-end="url(#head)"/></svg>`;
   }
   $("gameBoard").innerHTML = html;
+}
 
+// What the move was, how good, and the best move, above the list, and the board's description for screen readers
+function info(move, count) {
   const name = m => `${m.moveNumber}${m.white ? "." : "..."} ${m.san}`;
-  let info, label;
+  let html, label;
   if (!move) {
-    info = `<div class="stepMove">${escapeHtml(t("startingPosition"))}</div><div class="meta">${escapeHtml(t("halfMoves", { n: moves.length }))}</div>`;
+    html = `<div class="stepMove">${escapeHtml(t("startingPosition"))}</div><div class="meta">${escapeHtml(t("halfMoves", { n: count }))}</div>`;
     label = t("startingPosition");
   } else {
-    const error = ["Inaccuracy", "Mistake", "Blunder"].includes(move.classification);
     const facts = [`${t("evaluation")} ${move.evaluation}`];
     if (move.best !== move.san) facts.push(t("wasBest", { move: move.best }));
     if (move.winChanceLoss > 0) facts.push(t("lost", { pp: move.winChanceLoss }));
-    info = `<div class="stepMove">${escapeHtml(name(move))} `
-      + (error ? `<span class="tag ${move.classification}">${escapeHtml(t(move.classification))}</span>` : `<span class="meta">${escapeHtml(t(move.classification))}</span>`)
+    html = `<div class="stepMove">${escapeHtml(name(move))} `
+      + `<span class="tag ${move.classification}">${escapeHtml(t(move.classification) + (symbols[move.classification] ? " " + symbols[move.classification] : ""))}</span>`
       + `</div><div class="meta">${escapeHtml(facts.join(" · "))}</div>`;
     label = [t("positionAfter", { move: name(move) }), t(move.classification).toLowerCase()].concat(move.best !== move.san ? [t("wasBest", { move: move.best })] : []).join(", ");
   }
-  $("stepInfo").innerHTML = info;
+  $("stepInfo").innerHTML = html;
   $("gameBoard").setAttribute("aria-label", label);
+}
 
+// The move in the list, the evaluation bar, the graph's marker and the buttons, after the step to half-move n
+function select(n, count) {
+  const move = n > 0 ? viewer.moves[n - 1] : null;
   const v = move ? pawns(move.evaluation) : 0;
   $("evalbar").classList.toggle("flipped", viewer.flipped);
   $("evalbar").firstElementChild.style.height = (50 + v * 10) + "%";
@@ -1311,15 +1316,14 @@ function step(n) {
     if (top < list.scrollTop || top + current.offsetHeight > list.scrollTop + list.clientHeight)
       list.scrollTop = top - list.clientHeight / 2;
   } else if (n === 0) $("moveList").scrollTop = 0;
-  for (const tr of $("moves").querySelectorAll("tr[data-ply]")) tr.classList.toggle("current", +tr.dataset.ply === n);
   const marker = $("marker");
   if (marker) {
-    const x = moves.length > 1 ? ((n - 1) / (moves.length - 1)) * 600 : 0;
+    const x = count > 1 ? ((n - 1) / (count - 1)) * 600 : 0;
     marker.setAttribute("x1", x); marker.setAttribute("x2", x);
     marker.setAttribute("visibility", n > 0 ? "visible" : "hidden");
   }
   $("first").disabled = $("prev").disabled = n === 0;
-  $("next").disabled = $("last").disabled = n === moves.length;
+  $("next").disabled = $("last").disabled = n === count;
 }
 
 $("first").addEventListener("click", () => step(0));
@@ -1328,10 +1332,6 @@ $("next").addEventListener("click", () => step(viewer.step + 1));
 $("last").addEventListener("click", () => step(viewer.moves.length));
 $("flip").addEventListener("click", () => { viewer.flipped = !viewer.flipped; step(viewer.step); });
 $("moveList").addEventListener("click", e => { const b = e.target.closest("[data-step]"); if (b) step(+b.dataset.step); });
-$("moves").addEventListener("click", e => {
-  const tr = e.target.closest("tr[data-ply]");
-  if (tr && !$("boardSection").hidden) { step(+tr.dataset.ply); $("boardSection").scrollIntoView({ behavior: "smooth", block: "nearest" }); }
-});
 $("graph").addEventListener("click", e => {
   if ($("boardSection").hidden || viewer.moves.length < 2) return;
   const box = $("graph").getBoundingClientRect();

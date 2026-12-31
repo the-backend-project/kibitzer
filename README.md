@@ -6,7 +6,8 @@ each side did well and badly, and what to improve. Its page is a GUI to paste or
 by its first moves, played on a board, choose the model, the
 one of the server or one of Anthropic, OpenAI or Gemini with your own API key, and the language, Norwegian, English or
 Polish, which the page is shown in and the game summed up in, and follow the analysis, stepping
-through the game on a board that shows each move's evaluation and classification, and the move the engine found best.
+through the game on a board that shows each move's evaluation and classification, and the move the engine found best,
+beside the list of the moves, each marked with its classification.
 
 It is built on the libraries of [the backend project](https://the-backend-project.github.io/backend/), with the [HTTP inbox](https://the-backend-project.github.io/backend/http-inbox/) and the
 [HTTP outbox](https://the-backend-project.github.io/backend/http-outbox/): the analysis and the summary are each a request to another system, sent by an
@@ -72,7 +73,7 @@ The API:
 
 | Endpoint | Description |
 |---|---|
-| `GET /` | The page, a GUI to paste or upload a game, pick one from chess.com or Lichess, or find one on Lichess by its first moves on a board, choose the model and the language, and follow its analysis, with a board to step through the moves, each with its evaluation, classification and best move. |
+| `GET /` | The page, a GUI to paste or upload a game, pick one from chess.com or Lichess, or find one on Lichess by its first moves on a board, choose the model and the language, and follow its analysis, with a board to step through the moves, each with its evaluation, classification and best move, and the list of the moves, each marked with its classification. |
 | `GET /chess-1.4.0.js` | [chess.js](https://github.com/jhlywa/chess.js), the move generator of the page's board, see [Games of Lichess by their first moves](#games-of-lichess-by-their-first-moves). |
 | `GET /models` | The model configured, if any, as `configured`, and the `providers` a user may choose a model of, as JSON. |
 | `POST /games` | Takes one game in PGN, of at most 64 KB and 600 half-moves, and answers `202 Accepted` with its id, and where to look it up in `Location`, e.g. `/games/0198...`. The headers `LLM-Provider`, `LLM-Model` and `LLM-API-Key` choose a model of a provider with the user's key, and `Summary-Language` the language of the summary, see [Summaries](#summaries). Text which isn't one game in PGN, or a wrong choice of a model or a language, is answered with `400 Bad Request`. |
@@ -127,6 +128,10 @@ Every move of the annotated game has the evaluation after it in a comment, e.g. 
 mistake and blunder the best move as a variation. The tag `Annotator` tells the engine and depth. For each side the
 analysis has the number of inaccuracies, mistakes and blunders, the average centipawn loss, and the accuracy, the mean
 of the accuracy of the moves as Lichess calculates it.
+
+The page marks every move in its list of the moves with the colour of its classification and, for an inaccuracy,
+mistake or blunder, its symbol, and counts the moves of each classification below the list. An analysis made before
+the moves had their positions has the list without the board.
 
 The engine image has Stockfish 19, the latest release, as the universal Linux executable of the release, which
 chooses the fastest code the CPU supports when it starts. It is downloaded when the image is built and verified by the
