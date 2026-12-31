@@ -73,7 +73,7 @@ The API:
 
 | Endpoint | Description |
 |---|---|
-| `GET /` | The page, a GUI to paste or upload a game, pick one from chess.com or Lichess, or find one on Lichess by its first moves on a board, choose the model and the language, and follow its analysis, with a board to step through the moves, each with its evaluation, classification and best move, and the list of the moves, each marked with its classification. While the database wakes up, a browser is answered with `503 Service Unavailable` and a page saying that kibitzer is starting up instead, see [Limits](#limits). |
+| `GET /` | The page, a GUI to paste or upload a game, pick one from chess.com or Lichess, or find one on Lichess by its first moves on a board, each way in a tab of its own, choose the model and the language, and follow its analysis, with a board to step through the moves, each with its evaluation, classification and best move, and the list of the moves, each marked with its classification. While the database wakes up, a browser is answered with `503 Service Unavailable` and a page saying that kibitzer is starting up instead, see [Limits](#limits). |
 | `GET /chess-1.4.0.js` | [chess.js](https://github.com/jhlywa/chess.js), the move generator of the page's board, see [Games of Lichess by their first moves](#games-of-lichess-by-their-first-moves). |
 | `GET /models` | The model configured, if any, as `configured`, and the `providers` a user may choose a model of, as JSON. |
 | `POST /games` | Takes one game in PGN, of at most 64 KB and 600 half-moves, and answers `202 Accepted` with its id, and where to look it up in `Location`, e.g. `/games/0198...`. The headers `LLM-Provider`, `LLM-Model` and `LLM-API-Key` choose a model of a provider with the user's key, and `Summary-Language` the language of the summary, see [Summaries](#summaries). Text which isn't one game in PGN, or a wrong choice of a model or a language, is answered with `400 Bad Request`. |
@@ -150,6 +150,11 @@ SHA-256 digest GitHub gives of the release asset. Locally, the engine service us
 
 ## Games of chess.com and Lichess
 
+The page offers three ways of finding the game to analyse, each in a tab of its own, and shows the one chosen, which
+it remembers in the browser: selecting a player's game on chess.com or Lichess, finding a game on Lichess by its first
+moves, or pasting or uploading a PGN. Below the tabs it says which game is to be analysed, by its players and date,
+whichever tab it was found in.
+
 Rather than pasting a game, a user may pick one of the games of a player of chess.com or Lichess, by the site and the
 player's user name, on the page. The API reads them, so that the page talks only to the API, and nothing of it is
 stored:
@@ -162,7 +167,7 @@ stored:
 
 The page shows the date, the players and their ratings, the result for the player, the time control and the opening of
 each game, the games of Lichess as those of chess.com, and fetches older ones on request. It filters the games fetched by opponent, opening or date, time control and result, and a game picked is
-put in the text box, to be analysed as one pasted. Variants such as Chess960 are left out, as the engine service
+put in the form, to be analysed as one pasted. Variants such as Chess960 are left out, as the engine service
 analyses standard chess only.
 
 chess.com refuses a client that doesn't say who it is, as curl with its default `User-Agent`, so the API sends one of
@@ -179,7 +184,7 @@ among the rated games played on Lichess or the games of masters over the board. 
 answers with the opening of the position, how the games that reach it ended, the moves played from it, and some of its
 games: of the games on Lichess the top games, of the best players, and the latest, up to four of each, and of the
 games of masters the top 15. A game picked is exported from Lichess, or a game of masters from the explorer, and put
-in the text box, to be analysed as one pasted. A next move of the position plays it on the board and searches again.
+in the form, to be analysed as one pasted. A next move of the position plays it on the board and searches again.
 
 The games begin with the moves in the order they are played, as the explorer finds a position by them; it also counts
 the games that reach the position by other moves. The explorer takes the token of a Lichess account, which the API
