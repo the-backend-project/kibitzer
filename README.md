@@ -73,7 +73,7 @@ The API:
 
 | Endpoint | Description |
 |---|---|
-| `GET /` | The page, a GUI to paste or upload a game, pick one from chess.com or Lichess, or find one on Lichess by its first moves on a board, choose the model and the language, and follow its analysis, with a board to step through the moves, each with its evaluation, classification and best move, and the list of the moves, each marked with its classification. |
+| `GET /` | The page, a GUI to paste or upload a game, pick one from chess.com or Lichess, or find one on Lichess by its first moves on a board, choose the model and the language, and follow its analysis, with a board to step through the moves, each with its evaluation, classification and best move, and the list of the moves, each marked with its classification. While the database wakes up, a browser is answered with `503 Service Unavailable` and a page saying that kibitzer is starting up instead, see [Limits](#limits). |
 | `GET /chess-1.4.0.js` | [chess.js](https://github.com/jhlywa/chess.js), the move generator of the page's board, see [Games of Lichess by their first moves](#games-of-lichess-by-their-first-moves). |
 | `GET /models` | The model configured, if any, as `configured`, and the `providers` a user may choose a model of, as JSON. |
 | `POST /games` | Takes one game in PGN, of at most 64 KB and 600 half-moves, and answers `202 Accepted` with its id, and where to look it up in `Location`, e.g. `/games/0198...`. The headers `LLM-Provider`, `LLM-Model` and `LLM-API-Key` choose a model of a provider with the user's key, and `Summary-Language` the language of the summary, see [Summaries](#summaries). Text which isn't one game in PGN, or a wrong choice of a model or a language, is answered with `400 Bad Request`. |
@@ -567,6 +567,16 @@ These are what the program's settings are for, and what still limits a deploymen
   API running, but a game posted by a client which doesn't ask may wait for the next request to the API. This is
   accepted: deploy-azure has no always ready instances, which would be billed all the time. The first request after
   the engine service has scaled to zero waits for a replica to start.
+- **The database pauses.** The serverless database pauses after a time without connections, and takes about a minute
+  to resume. The API doesn't wait for it: it listens at once, or after 3 seconds if the database hasn't answered by
+  then, with the pool of the backend libraries which
+  [starts without waiting for the database](https://the-backend-project.github.io/backend/databases/#starting-without-waiting-for-the-database).
+  Until the database answers, a browser opening the page, a `GET /` accepting `text/html`, gets
+  `503 Service Unavailable` with a page saying that kibitzer is starting up, and about how many seconds are left, in
+  the language the user chose on the page, which reloads itself every 5 seconds until the database has answered
+  ([wake-up page](https://the-backend-project.github.io/backend/http/#answering-while-the-database-wakes-up)). The
+  other requests that need no database, such as `/health`, `/models` and the games of chess.com and Lichess, are
+  answered as usual, and those that do wait for it, or fail, meanwhile.
 
 ## Gaps
 

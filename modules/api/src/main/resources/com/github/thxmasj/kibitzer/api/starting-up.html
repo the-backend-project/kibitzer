@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="{retryAfter}">
+<title>Kibitzer</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; --bg: #f7f6f3; --panel: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e2e0da; --accent: #2f6f4f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161617; --panel: #1f1f21; --text: #ececee; --muted: #9a9aa0; --line: #333336; --accent: #5fae86; }
+  }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 26px; margin: 0 0 24px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: flex; gap: 16px; align-items: center; }
+  section p { margin: 0; }
+  .muted { color: var(--muted); }
+  .spinner { flex: 0 0 auto; width: 22px; height: 22px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Kibitzer</h1>
+  <section>
+    <div class="spinner"></div>
+    <div>
+      <p id="title">Kibitzer starter opp igjen etter en pause.</p>
+      <p class="muted" id="wait" data-seconds="{seconds}">{wait}</p>
+    </div>
+  </section>
+</main>
+<script>
+// In the language the user chose on the page, as it remembers it, Norwegian by default
+const texts = {
+  no: { title: "Kibitzer starter opp igjen etter en pause.", wait: s => s > 0 ? `Det tar omtrent ${s} sekunder til. Siden lastes på nytt av seg selv.` : "Det er nesten klart. Siden lastes på nytt av seg selv." },
+  en: { title: "Kibitzer is starting up again after a pause.", wait: s => s > 0 ? `It takes about ${s} more seconds. The page reloads by itself.` : "It is almost ready. The page reloads by itself." },
+  pl: { title: "Kibitzer uruchamia się ponownie po przerwie.", wait: s => s > 0 ? `Potrwa to jeszcze około ${s} s. Strona odświeży się sama.` : "Już prawie gotowe. Strona odświeży się sama." }
+};
+const language = texts[localStorage.getItem("kibitzer.language")] ? localStorage.getItem("kibitzer.language") : "no";
+const wait = document.getElementById("wait");
+let seconds = Number(wait.dataset.seconds);
+document.documentElement.lang = language;
+document.getElementById("title").textContent = texts[language].title;
+const show = () => wait.textContent = texts[language].wait(seconds);
+show();
+setInterval(() => { if (seconds > 0) seconds--; show(); }, 1000);
+</script>
+</body>
+</html>

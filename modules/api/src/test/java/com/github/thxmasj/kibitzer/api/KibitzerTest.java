@@ -9,6 +9,7 @@ import com.github.thxmasj.kibitzer.Analysis.Side;
 import com.github.thxmasj.backend.core.DataType;
 import com.github.thxmasj.backend.core.StateMachine;
 import com.github.thxmasj.backend.core.database.DataSourceBuilder;
+import com.github.thxmasj.backend.core.database.DatabaseWakeup;
 import com.github.thxmasj.backend.database.mssql.MssqlDatabase;
 import com.github.thxmasj.backend.http.inbox.HttpInbox;
 import com.github.thxmasj.backend.http.inbox.HttpServer.Listening;
@@ -19,12 +20,14 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -76,13 +79,16 @@ public class KibitzerTest {
         "recentGames": []}
         """));
     stubs.start();
-    Kibitzer.migrate(config("testadmin", "Please_hide_me_too!"));
-    config = config("testlogin", "Please_hide_me!");
+    Kibitzer.migrate(config("testadmin", "Please_hide_me_too!", 11433));
+    config = config("testlogin", "Please_hide_me!", 11433);
     Sealer sealer = Kibitzer.sealer(config);
     var games = Kibitzer.games(config, sealer);
-    HttpInbox inbox = Api.inbox(games, sealer);
-    stateMachine = Kibitzer.stateMachine(config, inbox);
-    server = Kibitzer.serve(stateMachine, inbox, new Page(config.model(), games.providers()), Kibitzer.sites(config), config.port());
+    Page page = new Page(config.model(), games.providers());
+    DatabaseWakeup wakeup = Kibitzer.wakeup(config);
+    HttpInbox inbox = Kibitzer.inbox(games, sealer, page, wakeup);
+    stateMachine = Kibitzer.stateMachine(config, inbox, wakeup);
+    wakeup.await(Duration.ofSeconds(30));
+    server = Kibitzer.serve(stateMachine, inbox, page, Kibitzer.sites(config), wakeup::isAwake, config.port());
   }
 
   @AfterAll
@@ -94,12 +100,12 @@ public class KibitzerTest {
     stubs.stop(0);
   }
 
-  private static Config config(String user, String password) {
+  private static Config config(String user, String password, int databasePort) {
     var env = new HashMap<String, String>();
     env.putAll(Map.of(
         "PORT", "0",
         "DATABASE_HOST", "localhost",
-        "DATABASE_PORT", "11433",
+        "DATABASE_PORT", String.valueOf(databasePort),
         "DATABASE_NAME", "work",
         "DATABASE_USER", user,
         "DATABASE_PASSWORD", password,
@@ -289,7 +295,9 @@ public class KibitzerTest {
 
   @Test
   public void whenGetTheRootThenThePage() throws Exception {
-    HttpResponse<String> page = get("/");
+    HttpResponse<String> page = send(HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/"))
+        .header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+        .build());
     assertThat(page.statusCode()).isEqualTo(200);
     assertThat(page.headers().firstValue("Content-Type")).hasValue("text/html;charset=UTF-8");
     assertThat(page.body()).contains("<title>Kibitzer</title>");
@@ -297,6 +305,40 @@ public class KibitzerTest {
     assertThat(models.path("configured").path("model").asString()).isEqualTo("local-model");
     assertThat(models.path("providers").path(0).path("id").asString()).isEqualTo("gemini");
     assertThat(models.path("providers").size()).isEqualTo(1);
+  }
+
+  @Test
+  public void whenTheDatabaseIsAsleepThenABrowserIsToldThatKibitzerIsStartingUp() throws Exception {
+    // A database which doesn't answer, at a port nothing listens on
+    int port;
+    try (var socket = new ServerSocket(0)) {
+      port = socket.getLocalPort();
+    }
+    Config asleep = config("testlogin", "Please_hide_me!", port);
+    Sealer sealer = Kibitzer.sealer(asleep);
+    var games = Kibitzer.games(asleep, sealer);
+    Page page = new Page(asleep.model(), games.providers());
+    DatabaseWakeup wakeup = Kibitzer.wakeup(asleep);
+    HttpInbox inbox = Kibitzer.inbox(games, sealer, page, wakeup);
+    try (StateMachine machine = Kibitzer.stateMachine(asleep, inbox, wakeup);
+         Listening listening = Kibitzer.serve(machine, inbox, page, Kibitzer.sites(asleep), wakeup::isAwake, 0)) {
+      URI root = URI.create("http://localhost:" + listening.port() + "/");
+      HttpResponse<String> startingUp = send(HttpRequest.newBuilder(root).header("Accept", "text/html,*/*;q=0.8").build());
+      assertThat(startingUp.statusCode()).isEqualTo(503);
+      assertThat(startingUp.headers().firstValue("Retry-After")).hasValue("5");
+      assertThat(startingUp.headers().firstValue("Cache-Control")).hasValue("no-store");
+      assertThat(startingUp.headers().firstValue("Content-Type")).hasValue("text/html;charset=UTF-8");
+      assertThat(startingUp.body())
+          .contains("<meta http-equiv=\"refresh\" content=\"5\">")
+          .contains("Kibitzer starter opp igjen")
+          .containsPattern("Det tar omtrent \\d+ sekunder til")
+          .doesNotContain("{seconds}", "{wait}", "{retryAfter}");
+
+      // What needs no database is answered as before, and so is a client which doesn't ask for HTML
+      assertThat(send(HttpRequest.newBuilder(root).build()).body()).contains("<title>Kibitzer</title>").doesNotContain("starter opp");
+      assertThat(send(HttpRequest.newBuilder(root.resolve("/health")).build()).statusCode()).isEqualTo(200);
+      assertThat(send(HttpRequest.newBuilder(root.resolve("/models")).header("Accept", "text/html").build()).statusCode()).isEqualTo(200);
+    }
   }
 
   @Test
