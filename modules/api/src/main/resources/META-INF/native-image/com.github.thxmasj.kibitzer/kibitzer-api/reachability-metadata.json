@@ -13,6 +13,13 @@
     },
     {
       "glob": "com/github/thxmasj/kibitzer/api/chess-1.4.0.js"
+    },
+    {
+      "module": "com.github.thxmasj.kibitzer.api",
+      "glob": "com/github/thxmasj/kibitzer/api/starting-up.html"
+    },
+    {
+      "glob": "com/github/thxmasj/kibitzer/api/starting-up.html"
     }
   ]
 }

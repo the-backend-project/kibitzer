@@ -4,6 +4,7 @@ import com.github.thxmasj.backend.core.JsonLinesListener;
 import com.github.thxmasj.backend.core.StateMachine;
 import com.github.thxmasj.backend.core.database.DataSourceBuilder;
 import com.github.thxmasj.backend.core.database.Database;
+import com.github.thxmasj.backend.core.database.DatabaseWakeup;
 import com.github.thxmasj.backend.database.mssql.MssqlDatabase;
 import com.github.thxmasj.backend.http.Headers;
 import com.github.thxmasj.backend.http.HttpRequest.Method;
@@ -16,12 +17,17 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import reactor.core.publisher.Mono;
 
 /// The API of kibitzer: a game posted in PGN is analysed and annotated by the engine service, and then summed up by a
 /// language model, run locally or online, with what was good, what was bad and what to improve. Its page, at `/`, is a
 /// GUI for it, which also picks the games of a player of chess.com or Lichess, or the games of Lichess that begin with the
 /// moves played on a board.
+///
+/// The API listens without waiting for its database, which, serverless, pauses after a time without connections and
+/// takes about a minute to resume. Until the database answers, a browser opening the page is shown one saying that
+/// kibitzer is starting up instead (see [Page#startingUp(Duration)]).
 ///
 /// Usage:
 ///
@@ -40,10 +46,15 @@ public final class Kibitzer {
         Config config = Config.fromEnvironment(System.getenv());
         Sealer sealer = sealer(config);
         Games games = games(config, sealer);
+        Page page = new Page(config.model(), games.providers());
+        DatabaseWakeup wakeup = wakeup(config);
         // The state machine runs the entity types of the same inbox the listener is given
-        HttpInbox inbox = Api.inbox(games, sealer);
-        StateMachine stateMachine = stateMachine(config, inbox);
-        HttpServer.Listening server = serve(stateMachine, inbox, new Page(config.model(), games.providers()), sites(config), config.port());
+        HttpInbox inbox = inbox(games, sealer, page, wakeup);
+        StateMachine stateMachine = stateMachine(config, inbox, wakeup);
+        // An ordinary cold start, where the database is up, shows no page, as the host holds the requests until the API
+        // listens
+        wakeup.await(Duration.ofSeconds(3));
+        HttpServer.Listening server = serve(stateMachine, inbox, page, sites(config), wakeup::isAwake, config.port());
         System.out.println("Listening on port " + server.port() + " after " + Duration.ofNanos(System.nanoTime() - t0).toMillis() + " ms");
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
           server.close(Duration.ofSeconds(10));
@@ -110,24 +121,36 @@ public final class Kibitzer {
     return List.of(new ChessCom(config.chessCom()), new Lichess(config.lichess()), new LichessExplorer(config.explorer(), config.lichess(), config.lichessToken()));
   }
 
-  static StateMachine stateMachine(Config config, HttpInbox inbox) {
-    return new StateMachine(
-        null,
-        inbox.entityTypes(),
-        new DataSourceBuilder(database, config.database()).buildPooled(),
-        null, // The schema is created by the migrate admin process
-        config.schema(),
-        null,
-        Clock.systemUTC(),
-        new JsonLinesListener()
-    );
+  /// The connection pool of the database, which doesn't wait for it, with its wake-up, which connects until a paused
+  /// serverless database has resumed, as it is expected to within a minute
+  static DatabaseWakeup wakeup(Config config) {
+    return new DataSourceBuilder(database, config.database()).buildWaking(Duration.ofSeconds(60), Clock.systemUTC());
   }
 
-  static HttpServer.Listening serve(StateMachine stateMachine, HttpInbox inbox, Page page, List<GameSite> sites, int port) {
+  /// The inbox of the API, which answers a browser with the page of [Page#startingUp(Duration)] while the database
+  /// wakes up
+  static HttpInbox inbox(Games games, Sealer sealer, Page page, DatabaseWakeup wakeup) {
+    return Api.inbox(games, sealer).wakeupPage(wakeup, Page.RetryAfter, page::startingUp);
+  }
+
+  /// The state machine on the pool of the wake-up, which it closes when it is closed. It names the database, so that
+  /// building it doesn't connect, and creates no schema, which the migrate admin process does.
+  static StateMachine stateMachine(Config config, HttpInbox inbox, DatabaseWakeup wakeup) {
+    return StateMachine.builder(inbox.entityTypes(), database, database.client(wakeup.dataSource()), config.schema())
+        .clock(Clock.systemUTC())
+        .listener(new JsonLinesListener())
+        .build();
+  }
+
+  /// @param awake whether the database has answered, until which a browser's navigation to the page is left to the
+  ///              inbox, which answers it with the page saying that the API is starting up
+  static HttpServer.Listening serve(StateMachine stateMachine, HttpInbox inbox, Page page, List<GameSite> sites, BooleanSupplier awake, int port) {
     return new NettyHttpServer(stateMachine, inbox)
         .filter((request, next) -> {
           if (request.method() == Method.GET && request.uri().getPath().equals("/health"))
             return Mono.just(new HttpResponse<>(200, "OK", Headers.of("Content-Type", "text/plain"), "OK".getBytes(StandardCharsets.UTF_8)));
+          if (Page.isNavigation(request) && !awake.getAsBoolean())
+            return next.apply(request);
           HttpResponse<byte[]> response = page.respond(request);
           if (response != null)
             return Mono.just(response);
