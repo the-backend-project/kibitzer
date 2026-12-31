@@ -9,9 +9,8 @@
 # encrypted by the secrets provider in PULUMI_SECRETS_PROVIDER, if set, such as the key in Key Vault that
 # bin/bootstrap-github.sh of deploy-azure makes for the workflow deploy.yml, and otherwise by Pulumi's default.
 #
-# The owner of the packages of the releases in ghcr.io, registry, is set from REGISTRY if the stack has none, or else to
-# the-backend-project, so that the program finds the images of a release on any machine, as it does on GitHub Actions
-# from GITHUB_REPOSITORY_OWNER.
+# The registry of the packages of the releases, with its host, registry, is set from REGISTRY if the stack has none, or
+# else to ghcr.io/the-backend-project, so that the program finds the images of a release on any machine.
 #
 # The API of the language model, llmApi, is set from LLM_API if the stack has none, such as anthropic, and its API key,
 # if the stack's llmApi is set, is read from LLM_API_KEY, or else asked for. The
@@ -43,7 +42,7 @@ command pulumi --cwd modules/tools/deploy stack select --create \
   ${PULUMI_SECRETS_PROVIDER:+--secrets-provider "$PULUMI_SECRETS_PROVIDER"} "$stack"
 
 has azure-native:location || pulumi config set azure-native:location "$region"
-has registry || pulumi config set registry "${REGISTRY:-the-backend-project}"
+has registry || pulumi config set registry "${REGISTRY:-ghcr.io/the-backend-project}"
 
 # The key of the engine service, which the API sends with every game, and the key the users' API keys are sealed with
 has engineKey || openssl rand -hex 32 | tr -d '\n' | secret engineKey

@@ -24,7 +24,7 @@ config:
   registry:
     type: string
     default: ""
-    description: Owner of the packages of the release in ghcr.io. By default the environment variable GITHUB_REPOSITORY_OWNER.
+    description: Registry of the packages of the release, with its host, such as ghcr.io/the-backend-project, which bin/configure-azure.sh sets.
   apiImage:
     type: string
     default: ""
