@@ -72,6 +72,23 @@
   .games td { white-space: nowrap; }
   .games td.opening { white-space: normal; min-width: 120px; }
   .win { color: var(--accent); font-weight: 600; } .draw { color: var(--muted); font-weight: 600; } .loss { color: var(--error); font-weight: 600; }
+  .explorer { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  .explorer > .side { flex: 1 1 240px; display: grid; gap: 10px; }
+  .board { display: grid; grid-template-columns: repeat(8, 1fr); width: min(100%, 360px); aspect-ratio: 1; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+  .board button { border-radius: 0; padding: 0; margin: 0; font-weight: normal; font-size: min(9vw, 34px); line-height: 1; display: flex; align-items: center; justify-content: center; aspect-ratio: 1; min-width: 0; color: inherit; }
+  .board .light { background: #eedbb8; } .board .dark { background: #b58863; }
+  .board .last { box-shadow: inset 0 0 0 100px rgba(255, 220, 0, .28); }
+  .board .selected { box-shadow: inset 0 0 0 3px var(--accent); }
+  .board .target { background-image: radial-gradient(circle, rgba(20, 60, 40, .45) 18%, transparent 20%); }
+  .board .target.occupied { background-image: radial-gradient(circle, transparent 62%, rgba(20, 60, 40, .45) 64%); }
+  .board button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .piece.w { color: #fff; text-shadow: 0 0 2px #000, 0 0 1px #000, 0 0 1px #000; } .piece.b { color: #111; text-shadow: 0 0 1px #fff; }
+  .line { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; min-height: 2.4em; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chips button { background: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 3px 8px; font-weight: 600; font-size: 13px; }
+  .chips button .meta { font-weight: normal; }
+  #exPromotion[hidden], #exResult[hidden] { display: none; }
+  #exPromotion button { font-size: 26px; padding: 2px 10px; line-height: 1.1; }
 </style>
 </head>
 <body>
@@ -124,6 +141,37 @@
           <button id="ccMore" class="plain" type="button" style="flex:0 0 auto" data-t="older"></button>
         </div>
         <p class="hint" data-t="pickHint"></p>
+      </div>
+    </section>
+
+    <section>
+      <h2 data-t="explorer"></h2>
+      <p class="hint" style="margin:0 0 12px" data-t="explorerHint"></p>
+      <div class="explorer">
+        <div id="board" class="board" role="grid" data-t-label="board"></div>
+        <div class="side">
+          <div id="exLine" class="line" aria-live="polite"></div>
+          <div id="exPromotion" class="row" hidden><span data-t="promoteTo" style="flex:0 0 auto"></span></div>
+          <div class="row" style="gap:8px">
+            <button id="exBack" class="plain" type="button" style="flex:0 0 auto" data-t="back"></button>
+            <button id="exRestart" class="plain" type="button" style="flex:0 0 auto" data-t="restart"></button>
+            <button id="exFlip" class="plain" type="button" style="flex:0 0 auto" data-t="flip"></button>
+          </div>
+          <div class="row">
+            <select id="exDb" data-t-label="database">
+              <option value="lichess" data-t="lichessGames"></option>
+              <option value="masters" data-t="mastersGames"></option>
+            </select>
+            <button id="exSearch" type="button" style="flex:0 0 auto" data-t="search"></button>
+          </div>
+          <p id="exError" class="error" style="margin:0"></p>
+        </div>
+      </div>
+      <div id="exResult" hidden style="margin-top:12px">
+        <p id="exSummary" style="margin:0 0 8px"></p>
+        <div id="exMoves" class="chips"></div>
+        <div class="games"><table id="exGames"></table></div>
+        <p class="hint" data-t="explorerPickHint"></p>
       </div>
     </section>
 
@@ -205,7 +253,7 @@ let shown = null;
 const texts = {
   no: {
     language: "Språk",
-    lead: "Lim inn eller last opp et sjakkparti i PGN, eller velg et av partiene dine på chess.com eller Lichess. Stockfish analyserer hvert trekk, og en språkmodell du velger oppsummerer partiet.",
+    lead: "Lim inn eller last opp et sjakkparti i PGN, velg et av partiene dine på chess.com eller Lichess, eller finn et på Lichess etter åpningen. Stockfish analyserer hvert trekk, og en språkmodell du velger oppsummerer partiet.",
     pickGame: "Fra chess.com eller Lichess",
     site: "Nettsted",
     chessComUser: "Brukernavn på chess.com",
@@ -232,6 +280,24 @@ const texts = {
     noGames: "Ingen partier.",
     noGamesMatch: "Ingen partier passer filteret.",
     pickHint: "Velg et parti for å legge det inn under. Filteret gjelder partiene som er hentet: hent eldre partier for å se flere. Varianter som Chess960 er utelatt.",
+    explorer: "Søk etter åpningen på Lichess",
+    explorerHint: "Spill trekkene på brettet, og søk etter partiene som begynner med dem, blant partiene spilt på Lichess eller mesterpartiene.",
+    board: "Brett",
+    promoteTo: "Forvandle til",
+    back: "Ta tilbake",
+    restart: "Start på nytt",
+    flip: "Snu brettet",
+    database: "Database",
+    lichessGames: "Partier på Lichess",
+    mastersGames: "Mesterpartier",
+    search: "Søk",
+    searching: "Søker…",
+    startPosition: "Utgangsstillingen. Klikk på en brikke, og så på feltet den skal til.",
+    positionGames: "{games} partier: hvit vant {white} %, remis {draws} %, svart vant {black} %",
+    nextMoves: "Neste trekk:",
+    noExplorerGames: "Ingen partier begynner med disse trekkene.",
+    event: "Turnering",
+    explorerPickHint: "Velg et parti for å legge det inn under. Lichess gir de beste og de nyeste partiene, opptil åtte, eller opptil 15 mesterpartier. Et neste trekk spiller det og søker igjen.",
     game: "Parti",
     gameHint: "Ett parti, på høyst 64 KB og 600 halvtrekk. Du kan også slippe en fil i tekstfeltet.",
     summedUpBy: "Oppsummert av",
@@ -282,7 +348,7 @@ const texts = {
   },
   en: {
     language: "Language",
-    lead: "Paste or upload a chess game in PGN, or pick one of your games on chess.com or Lichess. Stockfish analyses every move, and a language model of your choice sums up the game.",
+    lead: "Paste or upload a chess game in PGN, pick one of your games on chess.com or Lichess, or find one on Lichess by its opening. Stockfish analyses every move, and a language model of your choice sums up the game.",
     pickGame: "From chess.com or Lichess",
     site: "Site",
     chessComUser: "User name on chess.com",
@@ -309,6 +375,24 @@ const texts = {
     noGames: "No games.",
     noGamesMatch: "No games match the filter.",
     pickHint: "Pick a game to put it in below. The filter applies to the games fetched: fetch older games to see more. Variants such as Chess960 are left out.",
+    explorer: "Search Lichess by the opening",
+    explorerHint: "Play the moves on the board, and search for the games that begin with them, among the games played on Lichess or the games of masters.",
+    board: "Board",
+    promoteTo: "Promote to",
+    back: "Take back",
+    restart: "Start again",
+    flip: "Flip the board",
+    database: "Database",
+    lichessGames: "Games on Lichess",
+    mastersGames: "Games of masters",
+    search: "Search",
+    searching: "Searching…",
+    startPosition: "The starting position. Click a piece, and then the square it moves to.",
+    positionGames: "{games} games: white won {white} %, drawn {draws} %, black won {black} %",
+    nextMoves: "Next moves:",
+    noExplorerGames: "No games begin with these moves.",
+    event: "Event",
+    explorerPickHint: "Pick a game to put it in below. Lichess gives the top and the latest games, up to eight, or up to 15 games of masters. A next move plays it and searches again.",
     game: "Game",
     gameHint: "One game, of at most 64 KB and 600 half-moves. You can also drop a file on the text box.",
     summedUpBy: "Summed up by",
@@ -359,7 +443,7 @@ const texts = {
   },
   pl: {
     language: "Język",
-    lead: "Wklej lub prześlij partię szachową w formacie PGN albo wybierz jedną ze swoich partii na chess.com lub Lichess. Stockfish analizuje każdy ruch, a wybrany przez Ciebie model językowy podsumowuje partię.",
+    lead: "Wklej lub prześlij partię szachową w formacie PGN, wybierz jedną ze swoich partii na chess.com lub Lichess albo znajdź partię na Lichess według otwarcia. Stockfish analizuje każdy ruch, a wybrany przez Ciebie model językowy podsumowuje partię.",
     pickGame: "Z chess.com lub Lichess",
     site: "Serwis",
     chessComUser: "Nazwa użytkownika na chess.com",
@@ -386,6 +470,24 @@ const texts = {
     noGames: "Brak partii.",
     noGamesMatch: "Żadna partia nie pasuje do filtra.",
     pickHint: "Wybierz partię, aby wstawić ją poniżej. Filtr dotyczy pobranych partii: pobierz starsze, aby zobaczyć więcej. Warianty, takie jak Chess960, są pominięte.",
+    explorer: "Szukaj w Lichess według otwarcia",
+    explorerHint: "Zagraj ruchy na szachownicy i wyszukaj partie, które się od nich zaczynają, wśród partii rozegranych na Lichess lub partii mistrzów.",
+    board: "Szachownica",
+    promoteTo: "Promuj na",
+    back: "Cofnij ruch",
+    restart: "Od nowa",
+    flip: "Obróć szachownicę",
+    database: "Baza",
+    lichessGames: "Partie na Lichess",
+    mastersGames: "Partie mistrzów",
+    search: "Szukaj",
+    searching: "Wyszukiwanie…",
+    startPosition: "Pozycja początkowa. Kliknij bierkę, a potem pole, na które ma się ruszyć.",
+    positionGames: "{games} partii: białe wygrały {white} %, remis {draws} %, czarne wygrały {black} %",
+    nextMoves: "Następne ruchy:",
+    noExplorerGames: "Żadna partia nie zaczyna się od tych ruchów.",
+    event: "Turniej",
+    explorerPickHint: "Wybierz partię, aby wstawić ją poniżej. Lichess podaje najlepsze i najnowsze partie, do ośmiu, lub do 15 partii mistrzów. Następny ruch zostaje zagrany i wyszukiwanie się powtarza.",
     game: "Partia",
     gameHint: "Jedna partia, o rozmiarze do 64 KB i do 600 półruchów. Możesz też upuścić plik na pole tekstowe.",
     summedUpBy: "Podsumowuje",
@@ -700,6 +802,177 @@ $("ccGames").addEventListener("keydown", e => {
   if (row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(row); }
 });
 
+// The board, on which the user plays the moves to search the games of Lichess by, through the API, with chess.js as
+// the move generator, so that only legal moves are played
+const explorer = { chess: null, flipped: false, selected: null, promotion: null, result: null, db: null, picked: null };
+const glyphs = { p: "♟", n: "♞", b: "♝", r: "♜", q: "♛", k: "♚" };
+
+async function loadBoard() {
+  try {
+    const { Chess } = await import("/chess-1.4.0.js");
+    explorer.chess = new Chess();
+  } catch (err) {
+    $("exError").textContent = t("unreachable") + err.message;
+  }
+  drawBoard();
+}
+
+function drawBoard() {
+  const chess = explorer.chess;
+  if (!chess) return;
+  const targets = explorer.selected ? chess.moves({ square: explorer.selected, verbose: true }).map(m => m.to) : [];
+  const last = chess.history({ verbose: true }).at(-1);
+  const board = chess.board(), squares = [];
+  // The rows of chess.js are from the 8th rank down
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+    const row = explorer.flipped ? 7 - r : r, file = explorer.flipped ? 7 - f : f;
+    const square = "abcdefgh"[file] + (8 - row), piece = board[row][file];
+    const classes = [(row + file) % 2 ? "dark" : "light"];
+    if (square === explorer.selected) classes.push("selected");
+    if (targets.includes(square)) classes.push("target", ...(piece ? ["occupied"] : []));
+    if (last && (square === last.from || square === last.to)) classes.push("last");
+    const label = square + (piece ? `, ${t(piece.color === "w" ? "White" : "Black")} ${piece.type.toUpperCase()}` : "");
+    squares.push(`<button type="button" role="gridcell" class="${classes.join(" ")}" data-square="${square}" aria-label="${escapeHtml(label)}">`
+      + (piece ? `<span class="piece ${piece.color}">${glyphs[piece.type]}</span>` : "") + "</button>");
+  }
+  $("board").innerHTML = squares.join("");
+  const moves = chess.history();
+  $("exLine").textContent = moves.length
+    ? moves.map((m, i) => (i % 2 ? "" : `${i / 2 + 1}. `) + m).join(" ")
+    : t("startPosition");
+  $("exBack").disabled = $("exRestart").disabled = moves.length === 0;
+  const promotion = $("exPromotion");
+  promotion.hidden = !explorer.promotion;
+  for (const b of promotion.querySelectorAll("button")) b.remove();
+  if (explorer.promotion)
+    for (const type of ["q", "r", "b", "n"]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "plain";
+      b.style.flex = "0 0 auto";
+      b.innerHTML = `<span class="piece ${chess.turn()}">${glyphs[type]}</span>`;
+      b.setAttribute("aria-label", type.toUpperCase());
+      b.addEventListener("click", () => play({ ...explorer.promotion, promotion: type }));
+      promotion.append(b);
+    }
+}
+
+// A click on a square: picks a piece of the side to move, or moves the piece picked there, if it is a legal move
+function clickSquare(square) {
+  const chess = explorer.chess;
+  if (!chess) return;
+  if (explorer.selected) {
+    const moves = chess.moves({ square: explorer.selected, verbose: true }).filter(m => m.to === square);
+    if (moves.length) {
+      if (moves.some(m => m.promotion)) {
+        explorer.promotion = { from: explorer.selected, to: square };
+        explorer.selected = null;
+        drawBoard();
+      } else {
+        play({ from: explorer.selected, to: square });
+      }
+      return;
+    }
+  }
+  const piece = chess.get(square);
+  explorer.selected = piece && piece.color === chess.turn() && square !== explorer.selected ? square : null;
+  explorer.promotion = null;
+  drawBoard();
+}
+
+// Plays the move, which the games found no longer begin with
+function play(move) {
+  explorer.chess.move(move);
+  explorer.selected = explorer.promotion = null;
+  explorer.result = null;
+  drawBoard();
+  showExplorer();
+}
+
+async function searchExplorer() {
+  const chess = explorer.chess;
+  if (!chess) return;
+  const db = $("exDb").value;
+  localStorage.setItem("kibitzer.explorer", db);
+  const moves = chess.history({ verbose: true }).map(m => m.lan).join(",");
+  $("exError").classList.remove("error");
+  $("exError").textContent = t("searching");
+  $("exSearch").disabled = true;
+  try {
+    explorer.result = await getGames(`/lichess/explorer/${db}?play=${moves}`);
+    explorer.db = db;
+    explorer.picked = null;
+    $("exError").textContent = "";
+  } catch (err) {
+    explorer.result = null;
+    $("exError").classList.add("error");
+    $("exError").textContent = err instanceof TypeError ? t("unreachable") + err.message : err.message;
+  } finally {
+    $("exSearch").disabled = false;
+  }
+  showExplorer();
+}
+
+function showExplorer() {
+  const r = explorer.result;
+  $("exResult").hidden = !r;
+  if (!r) return;
+  const total = r.white + r.draws + r.black, percent = n => total ? Math.round(100 * n / total) : 0;
+  $("exSummary").innerHTML = (r.opening ? `<strong>${escapeHtml(r.opening.eco)} ${escapeHtml(r.opening.name)}</strong> · ` : "")
+    + escapeHtml(t("positionGames", { games: total.toLocaleString(language), white: percent(r.white), draws: percent(r.draws), black: percent(r.black) }));
+  $("exMoves").innerHTML = r.moves.length
+    ? `<span class="meta">${escapeHtml(t("nextMoves"))}</span>` + r.moves.map(m =>
+      `<button type="button" data-uci="${escapeHtml(m.uci)}">${escapeHtml(m.san)} <span class="meta">${(m.white + m.draws + m.black).toLocaleString(language)}</span></button>`).join("")
+    : "";
+  const player = p => `${p.title ? `<span class="meta">${escapeHtml(p.title)}</span> ` : ""}${escapeHtml(p.username ?? "?")}`
+    + (p.rating != null ? ` <span class="meta">${escapeHtml(p.rating)}</span>` : "");
+  const masters = explorer.db === "masters";
+  $("exGames").innerHTML = `<thead><tr><th>${t("date")}</th><th>${t("White")}</th><th>${t("Black")}</th><th>${t("result")}</th>`
+    + `<th>${t(masters ? "event" : "timeControl")}</th></tr></thead><tbody>`
+    + r.games.map(g => `<tr tabindex="0" data-id="${escapeHtml(g.id)}"${g.id === explorer.picked ? ' class="picked"' : ""}>`
+      + `<td>${escapeHtml(g.date ?? "")}</td><td>${player(g.white)}</td><td>${player(g.black)}</td><td>${escapeHtml(g.result)}</td>`
+      + `<td>${masters ? escapeHtml(g.event ?? "") : texts[language][g.timeClass] ? t(g.timeClass) : escapeHtml(g.timeClass ?? "")}</td></tr>`).join("")
+    + (r.games.length ? "" : `<tr><td colspan="5" class="meta">${t("noExplorerGames")}</td></tr>`)
+    + "</tbody>";
+}
+
+async function pickExplored(row) {
+  const id = row.dataset.id;
+  $("exError").classList.remove("error");
+  $("exError").textContent = t("fetching");
+  try {
+    const game = await getGames(`/lichess/explorer/${explorer.db}/${encodeURIComponent(id)}/pgn`);
+    $("pgn").value = game.pgn;
+    $("formError").textContent = "";
+    explorer.picked = id;
+    for (const r of $("exGames").querySelectorAll("tr.picked")) r.classList.remove("picked");
+    row.classList.add("picked");
+    $("exError").textContent = "";
+  } catch (err) {
+    $("exError").classList.add("error");
+    $("exError").textContent = err instanceof TypeError ? t("unreachable") + err.message : err.message;
+  }
+}
+
+$("exDb").value = localStorage.getItem("kibitzer.explorer") === "masters" ? "masters" : "lichess";
+$("board").addEventListener("click", e => { const b = e.target.closest("button[data-square]"); if (b) clickSquare(b.dataset.square); });
+$("exBack").addEventListener("click", () => { explorer.chess?.undo(); explorer.selected = explorer.promotion = explorer.result = null; drawBoard(); showExplorer(); });
+$("exRestart").addEventListener("click", () => { explorer.chess?.reset(); explorer.selected = explorer.promotion = explorer.result = null; drawBoard(); showExplorer(); });
+$("exFlip").addEventListener("click", () => { explorer.flipped = !explorer.flipped; drawBoard(); });
+$("exSearch").addEventListener("click", searchExplorer);
+$("exMoves").addEventListener("click", e => {
+  const b = e.target.closest("button[data-uci]");
+  if (!b || !explorer.chess) return;
+  const uci = b.dataset.uci;
+  try { play({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }); } catch (_) { return; }
+  searchExplorer();
+});
+$("exGames").addEventListener("click", e => { const row = e.target.closest("tr[data-id]"); if (row) pickExplored(row); });
+$("exGames").addEventListener("keydown", e => {
+  const row = e.target.closest("tr[data-id]");
+  if (row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickExplored(row); }
+});
+
 $("form").addEventListener("submit", async e => {
   e.preventDefault();
   $("formError").textContent = "";
@@ -742,6 +1015,8 @@ $("language").addEventListener("change", () => {
   if (models.providers.length) updateProvider(false, $("model").value);
   if (shown) render(shown.report, shown.started);
   showGames();
+  drawBoard();
+  showExplorer();
 });
 window.addEventListener("hashchange", show);
 
@@ -835,6 +1110,7 @@ function graph(moves) {
 
 translate();
 loadModels();
+loadBoard();
 show();
 </script>
 </body>

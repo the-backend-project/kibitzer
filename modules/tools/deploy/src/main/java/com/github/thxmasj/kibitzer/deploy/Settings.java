@@ -18,6 +18,7 @@ import java.util.Optional;
 /// @param llmApi the API of the language model configured, or empty for none
 /// @param llmModel the model, or empty for the API's default
 /// @param llmApiKey the API key of the model, or empty for none
+/// @param lichessToken the token of a Lichess account the opening explorer is asked with, or empty for none
 /// @param engineCpu the vCPUs of each replica of the engine service
 /// @param engineMaximumReplicaCount the most replicas of the engine service
 /// @param apiMaximumInstanceCount the most instances of the API
@@ -33,6 +34,7 @@ record Settings(
     String llmApi,
     String llmModel,
     Output<String> llmApiKey,
+    Output<String> lichessToken,
     double engineCpu,
     int engineMaximumReplicaCount,
     int apiMaximumInstanceCount,
@@ -63,6 +65,7 @@ record Settings(
         llmApi,
         optional(config, "llmModel").orElse(""),
         llmApiKey,
+        config.getSecret("lichessToken").applyValue(token -> token.orElse("")),
         engineCpu,
         config.getInteger("engineMaximumReplicaCount").orElse(2),
         config.getInteger("apiMaximumInstanceCount").orElse(10),

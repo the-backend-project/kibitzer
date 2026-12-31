@@ -19,21 +19,31 @@ import java.util.Map;
 import java.util.Set;
 
 /// The page of the API, a GUI to paste or upload a game, choose the model which sums it up, and follow its analysis,
-/// and the models it offers. It is served apart from the inbox, as neither is a request to the games.
+/// the models it offers, and the move generator its board plays the moves by, [chess.js](https://github.com/jhlywa/chess.js).
+/// They are served apart from the inbox, as none is a request to the games.
 ///
-/// | Request       | Response                                                                                 |
-/// |---------------|------------------------------------------------------------------------------------------|
-/// | `GET /`       | `200 OK` with the page                                                                   |
-/// | `GET /models` | `200 OK` with the model configured, if any, and the providers a user may choose a model of |
+/// | Request                | Response                                                                                   |
+/// |------------------------|--------------------------------------------------------------------------------------------|
+/// | `GET /`                | `200 OK` with the page                                                                     |
+/// | `GET /models`          | `200 OK` with the model configured, if any, and the providers a user may choose a model of |
+/// | `GET /chess-1.4.0.js`  | `200 OK` with chess.js, as an ES module, cached for a year as its version is in its path   |
 final class Page {
 
+  /// The path of chess.js, with its version, so that a new version is a new path, which no cache has
+  static final String ChessJs = "chess-1.4.0.js";
+  /// The SHA-256 of chess.js, as the file `dist/esm/chess.js` of the package of its version on npm, which the tests
+  /// check the resource against
+  static final String ChessJsSha256 = "76c7c34f0e2e9ab076521a5d6fe786a9cce537bb1b6f29d32a9c9970b5b232d2";
+
   private final byte[] page;
+  private final byte[] chessJs;
   private final byte[] models;
 
   /// @param model     the model configured, or null if there is none
   /// @param providers the providers a user may choose a model of
   Page(LanguageModel model, Set<Provider> providers) {
     this.page = resource("index.html");
+    this.chessJs = resource(ChessJs);
     var offered = new ArrayList<Map<String, Object>>();
     for (Provider provider : Provider.values()) {
       if (!providers.contains(provider))
@@ -64,6 +74,11 @@ final class Page {
           "X-Content-Type-Options", "nosniff"
       ), page);
       case "/models" -> new HttpResponse<>(200, "OK", Headers.of("Content-Type", "application/json;charset=UTF-8"), models);
+      case "/" + ChessJs -> new HttpResponse<>(200, "OK", Headers.of(
+          "Content-Type", "text/javascript;charset=UTF-8",
+          "Cache-Control", "public, max-age=31536000, immutable",
+          "X-Content-Type-Options", "nosniff"
+      ), chessJs);
       default -> null;
     };
   }

@@ -23,6 +23,11 @@
 #
 #   export CREDENTIALS_KEY=$(openssl rand -base64 32)
 #
+# The board on the page searches the games of Lichess by their first moves with the opening explorer of Lichess, which
+# takes the token of a Lichess account, made at https://lichess.org/account/oauth/token with no scopes:
+#
+#   export LICHESS_TOKEN=lip_...
+#
 # The passwords are for local use only.
 
 x-database: &database
@@ -101,3 +106,4 @@ services:
       SUMMARY_LANGUAGE: ${SUMMARY_LANGUAGE:-Norwegian}
       USER_LLM_PROVIDERS: ${USER_LLM_PROVIDERS:-}
       CREDENTIALS_KEY: ${CREDENTIALS_KEY:-}
+      LICHESS_TOKEN: ${LICHESS_TOKEN:-}

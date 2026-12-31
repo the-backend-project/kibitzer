@@ -68,6 +68,13 @@ public class KibitzerTest {
         {"id": "abcd1234", "variant": "standard", "speed": "blitz", "status": "mate", "winner": "white", "createdAt": 1798000000000, \
         "players": {"white": {"user": {"name": "Fan", "id": "fan"}}, "black": {"aiLevel": 3}}, "pgn": "1. e4 e5 1-0"}
         """));
+    stubs.createContext("/explorer/lichess", exchange -> respond(exchange, 200, """
+        {"opening": {"eco": "C20", "name": "King's Pawn Game"}, "white": 6, "draws": 1, "black": 3, \
+        "moves": [{"uci": "g1f3", "san": "Nf3", "averageRating": 1700, "white": 5, "draws": 1, "black": 2, "game": null, "opening": null}], \
+        "topGames": [{"uci": "g1f3", "id": "top00001", "winner": "white", "speed": "blitz", "mode": "rated", \
+        "white": {"name": "Top", "rating": 2900}, "black": {"name": "Other", "rating": 2850}, "year": 2026, "month": "2026-11"}], \
+        "recentGames": []}
+        """));
     stubs.start();
     Kibitzer.migrate(config("testadmin", "Please_hide_me_too!"));
     config = config("testlogin", "Please_hide_me!");
@@ -75,7 +82,7 @@ public class KibitzerTest {
     var games = Kibitzer.games(config, sealer);
     HttpInbox inbox = Api.inbox(games, sealer);
     stateMachine = Kibitzer.stateMachine(config, inbox);
-    server = Kibitzer.serve(stateMachine, inbox, new Page(config.model(), games.providers()), List.of(new ChessCom(config.chessCom()), new Lichess(config.lichess())), config.port());
+    server = Kibitzer.serve(stateMachine, inbox, new Page(config.model(), games.providers()), Kibitzer.sites(config), config.port());
   }
 
   @AfterAll
@@ -114,7 +121,7 @@ public class KibitzerTest {
     // Gemini, as a user may choose it, at the stub
     return new Config(c.port(), c.database(), c.schema(), c.role(), c.engine(), c.engineKey(), c.analysisTimeout(), c.model(),
         Map.of(Provider.Gemini, URI.create(stubUri + "/provider")), c.language(), c.maxTokens(), c.summaryTimeout(), c.credentialsKey(),
-        URI.create(stubUri + "/chess.com"), URI.create(stubUri + "/lichess"));
+        URI.create(stubUri + "/chess.com"), URI.create(stubUri + "/lichess"), URI.create(stubUri + "/explorer"), "lichess-token");
   }
 
   /// The engine service, which refuses a game with the illegal move Ke3, and analyses any other as the scholar's mate
@@ -326,6 +333,15 @@ public class KibitzerTest {
     JsonNode game = DataType.objectMapper.readTree(response.body()).path("games").path(0);
     assertThat(game.path("url").asString()).isEqualTo("https://lichess.org/abcd1234");
     assertThat(game.path("black").path("username").asString()).isEqualTo("Stockfish level 3");
+  }
+
+  @Test
+  public void whenSearchTheGamesOfLichessByTheirMovesThenTheGamesOfTheExplorer() throws Exception {
+    HttpResponse<String> response = get("/lichess/explorer/lichess?play=e2e4,e7e5");
+    assertThat(response.statusCode()).isEqualTo(200);
+    JsonNode position = DataType.objectMapper.readTree(response.body());
+    assertThat(position.path("opening").path("name").asString()).isEqualTo("King's Pawn Game");
+    assertThat(position.path("games").path(0).path("url").asString()).isEqualTo("https://lichess.org/top00001");
   }
 
   @Test

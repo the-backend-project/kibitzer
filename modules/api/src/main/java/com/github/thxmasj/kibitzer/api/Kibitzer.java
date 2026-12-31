@@ -20,7 +20,8 @@ import reactor.core.publisher.Mono;
 
 /// The API of kibitzer: a game posted in PGN is analysed and annotated by the engine service, and then summed up by a
 /// language model, run locally or online, with what was good, what was bad and what to improve. Its page, at `/`, is a
-/// GUI for it, which also picks the games of a player of chess.com or Lichess.
+/// GUI for it, which also picks the games of a player of chess.com or Lichess, or the games of Lichess that begin with the
+/// moves played on a board.
 ///
 /// Usage:
 ///
@@ -42,7 +43,7 @@ public final class Kibitzer {
         // The state machine runs the entity types of the same inbox the listener is given
         HttpInbox inbox = Api.inbox(games, sealer);
         StateMachine stateMachine = stateMachine(config, inbox);
-        HttpServer.Listening server = serve(stateMachine, inbox, new Page(config.model(), games.providers()), List.of(new ChessCom(config.chessCom()), new Lichess(config.lichess())), config.port());
+        HttpServer.Listening server = serve(stateMachine, inbox, new Page(config.model(), games.providers()), sites(config), config.port());
         System.out.println("Listening on port " + server.port() + " after " + Duration.ofNanos(System.nanoTime() - t0).toMillis() + " ms");
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
           server.close(Duration.ofSeconds(10));
@@ -102,6 +103,11 @@ public final class Kibitzer {
         config.summaryTimeout(),
         new Forwarder(config.summaryTimeout(), model != null ? model.credentials() : Headers.of(), sealer)
     );
+  }
+
+  /// The sites the page picks the games from
+  static List<GameSite> sites(Config config) {
+    return List.of(new ChessCom(config.chessCom()), new Lichess(config.lichess()), new LichessExplorer(config.explorer(), config.lichess(), config.lichessToken()));
   }
 
   static StateMachine stateMachine(Config config, HttpInbox inbox) {

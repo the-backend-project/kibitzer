@@ -7,7 +7,7 @@
 # and configure a stack with bin/configure-azure.sh, which makes the keys below.
 #
 # Pulumi requires every key declared below without a default, so a setting the program takes only when given, such as
-# llmApiKey, isn't declared: the settings are all in the table of "Deploying to Azure" in the README.
+# llmApiKey or lichessToken, isn't declared: the settings are all in the table of "Deploying to Azure" in the README.
 # ConfigurationTest checks that Pulumi.kibitzer.yaml sets every key required here.
 
 name: kibitzer

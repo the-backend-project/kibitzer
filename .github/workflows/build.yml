@@ -80,6 +80,10 @@ jobs:
           curl -sf "localhost:8080$location/pgn" | grep -F 'Nf6??'
           curl -sf localhost:8080/ | grep -F '<title>Kibitzer</title>'
           curl -sf localhost:8080/models | jq -e '.configured == null and (.providers | length) == 3'
+          # The native image has chess.js, the move generator of the page's board, as it is on npm
+          curl -sf localhost:8080/chess-1.4.0.js | sha256sum | grep -F 76c7c34f0e2e9ab076521a5d6fe786a9cce537bb1b6f29d32a9c9970b5b232d2
+          # The opening explorer of Lichess takes a token, which isn't configured here
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'localhost:8080/lichess/explorer/lichess?play=e2e4')" = 503
       # The native image reads chess.com, from a runner on Azure, which deployments run on too
       - name: Check that it reads the games of a player of chess.com
         run: |
