@@ -1,22 +1,12 @@
 package com.github.thxmasj.kibitzer.api;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
-
-import com.github.thxmasj.backend.core.DataType;
-import com.github.thxmasj.backend.http.Headers;
 import com.github.thxmasj.backend.http.HttpRequest.Method;
 import com.github.thxmasj.backend.http.HttpResponse;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse.BodyHandlers;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletionException;
-import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import reactor.core.publisher.Mono;
@@ -24,20 +14,15 @@ import tools.jackson.databind.JsonNode;
 
 /// The games of a player on chess.com, for the page to pick one from, read from the
 /// [published data](https://support.chess.com/en/articles/9650547-published-data-api) of chess.com, which needs no
-/// login. The API asks chess.com, rather than the page, so the page still talks only to the API. The games are served
-/// apart from the inbox, as they aren't games of kibitzer until one is posted.
+/// login, a month at a time, as chess.com publishes them.
 ///
 /// | Request                               | Response                                                              |
 /// |---------------------------------------|-----------------------------------------------------------------------|
 /// | `GET /chess.com/{user}/games`         | `200 OK` with the `months` the player has games in, the latest first  |
 /// | `GET /chess.com/{user}/games/{yyyy}/{mm}` | `200 OK` with the `games` of the player that month, the latest first |
 ///
-/// A user that isn't a player of chess.com is answered with `404 Not Found`, a name that can't be one with
-/// `400 Bad Request`, and chess.com failing or refusing with `502 Bad Gateway`, each with the `error`.
-final class ChessCom {
-
-  /// chess.com asks the clients of its published data to say who they are, and refuses a client of no name
-  static final String UserAgent = "kibitzer (+https://github.com/the-backend-project/kibitzer)";
+/// The errors are those of [GameSite].
+final class ChessCom extends GameSite {
 
   private static final Pattern months = Pattern.compile("/chess\\.com/([^/]+)/games");
   private static final Pattern month = Pattern.compile("/chess\\.com/([^/]+)/games/(\\d{4})/(\\d{2})");
@@ -45,20 +30,13 @@ final class ChessCom {
   private static final Pattern userName = Pattern.compile("[A-Za-z0-9_-]{1,50}");
   private static final Pattern archive = Pattern.compile(".*/games/(\\d{4})/(\\d{2})");
   private static final Pattern moves = Pattern.compile("(^|-|\\.+)\\d.*");
-  private static final Duration timeout = Duration.ofSeconds(30);
-
-  private final HttpClient client = HttpClient.newBuilder()
-      .connectTimeout(Duration.ofSeconds(10))
-      .followRedirects(HttpClient.Redirect.NORMAL)
-      .build();
-  private final String uri;
 
   /// @param uri the base URI of the published data, `https://api.chess.com/pub` unless configured otherwise
   ChessCom(URI uri) {
-    this.uri = uri.toString().replaceAll("/+$", "");
+    super("chess.com", userName, uri);
   }
 
-  /// The response to the request, or null if it isn't one of the games of chess.com
+  @Override
   Mono<HttpResponse<byte[]>> respond(com.github.thxmasj.backend.http.HttpRequest<byte[]> request) {
     if (request.method() != Method.GET)
       return null;
@@ -74,38 +52,9 @@ final class ChessCom {
     return null;
   }
 
-  private Mono<HttpResponse<byte[]>> player(String user, Function<String, Mono<Map<String, Object>>> answer) {
-    if (!userName.matcher(user).matches())
-      return Mono.just(json(400, "Bad Request", Map.of("error", "Not a user name of chess.com: " + user)));
-    return answer.apply(user.toLowerCase())
-        .map(body -> json(200, "OK", body))
-        .onErrorResume(Failure.class, e -> Mono.just(json(e.status, e.status == 404 ? "Not Found" : "Bad Gateway", Map.of("error", e.getMessage()))));
-  }
-
   /// The JSON of the published data of the player at the path, or a [Failure]
   private Mono<JsonNode> fetch(String user, String path) {
-    var request = HttpRequest.newBuilder(URI.create(uri + "/player/" + user + "/" + path))
-        .timeout(timeout)
-        .header("User-Agent", UserAgent)
-        .header("Accept", "application/json")
-        .GET()
-        .build();
-    return Mono.fromFuture(() -> client.sendAsync(request, BodyHandlers.ofByteArray()))
-        .onErrorMap(CompletionException.class, e -> e.getCause() != null ? e.getCause() : e)
-        .onErrorMap(e -> !(e instanceof Failure), e -> new Failure(502, "chess.com can't be reached: " + e.getMessage()))
-        .map(response -> switch (response.statusCode()) {
-          case 200 -> json(response.body());
-          case 404, 410 -> throw new Failure(404, "There is no player " + user + " on chess.com");
-          default -> throw new Failure(502, "chess.com answered " + response.statusCode());
-        });
-  }
-
-  private static JsonNode json(byte[] body) {
-    try {
-      return DataType.objectMapper.readTree(new String(body, UTF_8));
-    } catch (RuntimeException e) {
-      throw new Failure(502, "chess.com answered with no JSON");
-    }
+    return fetch(user, URI.create(uri + "/player/" + user + "/" + path), "application/json", 404, 410).map(body -> json(text(body)));
   }
 
   /// The months of the archives, as `yyyy/mm`, the latest first
@@ -162,27 +111,6 @@ final class ChessCom {
     // The moves start with a move number, as a word of its own or after a word, e.g. Defense...6.cxd4
     String name = moves.matcher(uri.substring(slash + "/openings/".length())).replaceFirst("").replace('-', ' ').strip();
     return name.isEmpty() ? null : name;
-  }
-
-  private static HttpResponse<byte[]> json(int status, String reason, Object body) {
-    return new HttpResponse<>(
-        status,
-        reason,
-        Headers.of("Content-Type", "application/json;charset=UTF-8", "Cache-Control", "private, max-age=60"),
-        DataType.objectMapper.writeValueAsString(body).getBytes(UTF_8)
-    );
-  }
-
-  /// chess.com has no such player, or failed or refused to answer, with the status to answer with
-  private static final class Failure extends RuntimeException {
-
-    private final int status;
-
-    Failure(int status, String message) {
-      super(message, null, false, false);
-      this.status = status;
-    }
-
   }
 
 }

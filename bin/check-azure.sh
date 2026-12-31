@@ -2,7 +2,7 @@
 # Checks that kibitzer deployed to Azure (modules/tools/deploy) answers, as build.yml checks it in Compose: a game posted
 # to the API is analysed, and summed up if a model is configured, the engine service, which is public, refuses a game
 # without its key, and the API reads the games of a player of chess.com, which is behind Cloudflare and refuses some
-# clients. Run from the repository root, with Pulumi logged in to the backend of the stack. Needs curl and
+# clients, and of Lichess. Run from the repository root, with Pulumi logged in to the backend of the stack. Needs curl and
 # jq. The workflow deploy.yml runs it after deploying a release.
 #
 #   bin/check-azure.sh <stack>
@@ -79,5 +79,14 @@ curl -sf --max-time 120 "$api/chess.com/hikaru/games/$month" | jq -e '.games | l
   || { echo "The API read no games of chess.com of $month" >&2; exit 1; }
 echo "  $(jq '.months | length' "$months") months"
 rm -f "$months"
+
+echo "Reading the games of a player of Lichess"
+games=$(mktemp)
+curl -s --max-time 120 -o "$games" -w '%{http_code}' "$api/lichess/DrNykterstein/games" | grep -qx 200 \
+  || { echo "The API can't read the games of Lichess:" >&2; cat "$games" >&2; exit 1; }
+jq -e '(.games | length) > 0 and (.games[0].pgn | length) > 0' "$games" > /dev/null \
+  || { echo "The API read no games of Lichess" >&2; exit 1; }
+echo "  $(jq '.games | length' "$games") games"
+rm -f "$games"
 
 echo "OK"

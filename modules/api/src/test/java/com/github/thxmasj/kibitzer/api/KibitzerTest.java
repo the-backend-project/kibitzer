@@ -64,6 +64,10 @@ public class KibitzerTest {
     stubs.createContext("/model/chat/completions", KibitzerTest::model);
     stubs.createContext("/provider/chat/completions", KibitzerTest::provider);
     stubs.createContext("/chess.com/player/", exchange -> respond(exchange, 200, "{\"archives\": [\"https://api.chess.com/pub/player/fan/games/2026/12\"]}"));
+    stubs.createContext("/lichess/api/games/user/", exchange -> respond(exchange, 200, """
+        {"id": "abcd1234", "variant": "standard", "speed": "blitz", "status": "mate", "winner": "white", "createdAt": 1798000000000, \
+        "players": {"white": {"user": {"name": "Fan", "id": "fan"}}, "black": {"aiLevel": 3}}, "pgn": "1. e4 e5 1-0"}
+        """));
     stubs.start();
     Kibitzer.migrate(config("testadmin", "Please_hide_me_too!"));
     config = config("testlogin", "Please_hide_me!");
@@ -71,7 +75,7 @@ public class KibitzerTest {
     var games = Kibitzer.games(config, sealer);
     HttpInbox inbox = Api.inbox(games, sealer);
     stateMachine = Kibitzer.stateMachine(config, inbox);
-    server = Kibitzer.serve(stateMachine, inbox, new Page(config.model(), games.providers()), new ChessCom(config.chessCom()), config.port());
+    server = Kibitzer.serve(stateMachine, inbox, new Page(config.model(), games.providers()), List.of(new ChessCom(config.chessCom()), new Lichess(config.lichess())), config.port());
   }
 
   @AfterAll
@@ -110,7 +114,7 @@ public class KibitzerTest {
     // Gemini, as a user may choose it, at the stub
     return new Config(c.port(), c.database(), c.schema(), c.role(), c.engine(), c.engineKey(), c.analysisTimeout(), c.model(),
         Map.of(Provider.Gemini, URI.create(stubUri + "/provider")), c.language(), c.maxTokens(), c.summaryTimeout(), c.credentialsKey(),
-        URI.create(stubUri + "/chess.com"));
+        URI.create(stubUri + "/chess.com"), URI.create(stubUri + "/lichess"));
   }
 
   /// The engine service, which refuses a game with the illegal move Ke3, and analyses any other as the scholar's mate
@@ -313,6 +317,15 @@ public class KibitzerTest {
     HttpResponse<String> response = get("/chess.com/fan/games");
     assertThat(response.statusCode()).isEqualTo(200);
     assertThat(DataType.objectMapper.readTree(response.body()).path("months").path(0).asString()).isEqualTo("2026/12");
+  }
+
+  @Test
+  public void whenGetTheGamesOfAPlayerOfLichessThenTheLatest() throws Exception {
+    HttpResponse<String> response = get("/lichess/fan/games");
+    assertThat(response.statusCode()).isEqualTo(200);
+    JsonNode game = DataType.objectMapper.readTree(response.body()).path("games").path(0);
+    assertThat(game.path("url").asString()).isEqualTo("https://lichess.org/abcd1234");
+    assertThat(game.path("black").path("username").asString()).isEqualTo("Stockfish level 3");
   }
 
   @Test
