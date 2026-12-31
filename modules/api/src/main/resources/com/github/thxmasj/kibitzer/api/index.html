@@ -90,8 +90,12 @@
 
   <form id="form">
     <section>
-      <h2 data-t="chessCom"></h2>
+      <h2 data-t="pickGame"></h2>
       <div class="row">
+        <select id="ccSite" data-t-label="site" style="flex:0 1 140px">
+          <option value="chessCom">chess.com</option>
+          <option value="lichess">Lichess</option>
+        </select>
         <input id="ccUser" type="text" autocomplete="username" spellcheck="false" data-t-placeholder="chessComUser" data-t-label="chessComUser">
         <button id="ccFetch" type="button" style="flex:0 0 auto" data-t="fetchGames"></button>
       </div>
@@ -104,6 +108,7 @@
             <option value="bullet" data-t="bullet"></option>
             <option value="blitz" data-t="blitz"></option>
             <option value="rapid" data-t="rapid"></option>
+            <option value="classical" data-t="classical"></option>
             <option value="daily" data-t="daily"></option>
           </select>
           <select id="ccResult" data-t-label="result" style="flex:0 1 160px">
@@ -118,7 +123,7 @@
           <span id="ccCount" class="meta"></span>
           <button id="ccMore" class="plain" type="button" style="flex:0 0 auto" data-t="older"></button>
         </div>
-        <p class="hint" data-t="chessComHint"></p>
+        <p class="hint" data-t="pickHint"></p>
       </div>
     </section>
 
@@ -200,9 +205,11 @@ let shown = null;
 const texts = {
   no: {
     language: "Språk",
-    lead: "Lim inn eller last opp et sjakkparti i PGN, eller velg et av partiene dine på chess.com. Stockfish analyserer hvert trekk, og en språkmodell du velger oppsummerer partiet.",
-    chessCom: "Fra chess.com",
+    lead: "Lim inn eller last opp et sjakkparti i PGN, eller velg et av partiene dine på chess.com eller Lichess. Stockfish analyserer hvert trekk, og en språkmodell du velger oppsummerer partiet.",
+    pickGame: "Fra chess.com eller Lichess",
+    site: "Nettsted",
     chessComUser: "Brukernavn på chess.com",
+    lichessUser: "Brukernavn på Lichess",
     fetchGames: "Hent partier",
     fetching: "Henter partiene…",
     filter: "Filtrer på motstander, åpning eller dato",
@@ -211,6 +218,7 @@ const texts = {
     bullet: "Bullet",
     blitz: "Lynsjakk",
     rapid: "Hurtigsjakk",
+    classical: "Langsjakk",
     daily: "Korrespondanse",
     result: "Resultat",
     allResults: "Alle resultater",
@@ -223,7 +231,7 @@ const texts = {
     gamesShown: "{shown} av {loaded} partier hentet",
     noGames: "Ingen partier.",
     noGamesMatch: "Ingen partier passer filteret.",
-    chessComHint: "Velg et parti for å legge det inn under. Filteret gjelder partiene som er hentet: hent eldre partier for å se flere. Varianter som Chess960 er utelatt.",
+    pickHint: "Velg et parti for å legge det inn under. Filteret gjelder partiene som er hentet: hent eldre partier for å se flere. Varianter som Chess960 er utelatt.",
     game: "Parti",
     gameHint: "Ett parti, på høyst 64 KB og 600 halvtrekk. Du kan også slippe en fil i tekstfeltet.",
     summedUpBy: "Oppsummert av",
@@ -274,9 +282,11 @@ const texts = {
   },
   en: {
     language: "Language",
-    lead: "Paste or upload a chess game in PGN, or pick one of your games on chess.com. Stockfish analyses every move, and a language model of your choice sums up the game.",
-    chessCom: "From chess.com",
+    lead: "Paste or upload a chess game in PGN, or pick one of your games on chess.com or Lichess. Stockfish analyses every move, and a language model of your choice sums up the game.",
+    pickGame: "From chess.com or Lichess",
+    site: "Site",
     chessComUser: "User name on chess.com",
+    lichessUser: "User name on Lichess",
     fetchGames: "Fetch games",
     fetching: "Fetching the games…",
     filter: "Filter by opponent, opening or date",
@@ -285,6 +295,7 @@ const texts = {
     bullet: "Bullet",
     blitz: "Blitz",
     rapid: "Rapid",
+    classical: "Classical",
     daily: "Daily",
     result: "Result",
     allResults: "All results",
@@ -297,7 +308,7 @@ const texts = {
     gamesShown: "{shown} of {loaded} games fetched",
     noGames: "No games.",
     noGamesMatch: "No games match the filter.",
-    chessComHint: "Pick a game to put it in below. The filter applies to the games fetched: fetch older games to see more. Variants such as Chess960 are left out.",
+    pickHint: "Pick a game to put it in below. The filter applies to the games fetched: fetch older games to see more. Variants such as Chess960 are left out.",
     game: "Game",
     gameHint: "One game, of at most 64 KB and 600 half-moves. You can also drop a file on the text box.",
     summedUpBy: "Summed up by",
@@ -348,9 +359,11 @@ const texts = {
   },
   pl: {
     language: "Język",
-    lead: "Wklej lub prześlij partię szachową w formacie PGN albo wybierz jedną ze swoich partii na chess.com. Stockfish analizuje każdy ruch, a wybrany przez Ciebie model językowy podsumowuje partię.",
-    chessCom: "Z chess.com",
+    lead: "Wklej lub prześlij partię szachową w formacie PGN albo wybierz jedną ze swoich partii na chess.com lub Lichess. Stockfish analizuje każdy ruch, a wybrany przez Ciebie model językowy podsumowuje partię.",
+    pickGame: "Z chess.com lub Lichess",
+    site: "Serwis",
     chessComUser: "Nazwa użytkownika na chess.com",
+    lichessUser: "Nazwa użytkownika na Lichess",
     fetchGames: "Pobierz partie",
     fetching: "Pobieranie partii…",
     filter: "Filtruj według przeciwnika, otwarcia lub daty",
@@ -359,6 +372,7 @@ const texts = {
     bullet: "Bullet",
     blitz: "Blitz",
     rapid: "Szachy szybkie",
+    classical: "Szachy klasyczne",
     daily: "Korespondencyjne",
     result: "Wynik",
     allResults: "Wszystkie wyniki",
@@ -371,7 +385,7 @@ const texts = {
     gamesShown: "{shown} z {loaded} pobranych partii",
     noGames: "Brak partii.",
     noGamesMatch: "Żadna partia nie pasuje do filtra.",
-    chessComHint: "Wybierz partię, aby wstawić ją poniżej. Filtr dotyczy pobranych partii: pobierz starsze, aby zobaczyć więcej. Warianty, takie jak Chess960, są pominięte.",
+    pickHint: "Wybierz partię, aby wstawić ją poniżej. Filtr dotyczy pobranych partii: pobierz starsze, aby zobaczyć więcej. Warianty, takie jak Chess960, są pominięte.",
     game: "Partia",
     gameHint: "Jedna partia, o rozmiarze do 64 KB i do 600 półruchów. Możesz też upuścić plik na pole tekstowe.",
     summedUpBy: "Podsumowuje",
@@ -537,11 +551,38 @@ $("pgn").addEventListener("dragover", e => { e.preventDefault(); $("pgn").classL
 $("pgn").addEventListener("dragleave", () => $("pgn").classList.remove("drop"));
 $("pgn").addEventListener("drop", e => { e.preventDefault(); $("pgn").classList.remove("drop"); readFile(e.dataTransfer.files[0]); });
 
-// The games of a player of chess.com, read through the API a month at a time, the latest first, to pick one from
-let chessCom = { user: null, months: [], next: 0, games: [], picked: null };
+// The games of a player of chess.com or Lichess, read through the API, the latest first, to pick one from. chess.com
+// publishes them a month at a time, and Lichess a page of the latest at a time.
+const sites = {
+  chessCom: {
+    path: user => `/chess.com/${encodeURIComponent(user)}/games`,
+    async first(state) { state.months = (await getGames(this.path(state.user))).months; state.next = 0; },
+    // The games of the months before those fetched, until at least 30 more, or none are left
+    async older(state) {
+      const before = state.games.length;
+      while (state.next < state.months.length && state.games.length - before < 30) {
+        state.games.push(...(await getGames(`${this.path(state.user)}/${state.months[state.next]}`)).games);
+        state.next++;
+      }
+    },
+    more: state => state.next < state.months.length,
+  },
+  lichess: {
+    path: user => `/lichess/${encodeURIComponent(user)}/games`,
+    async first(state) { state.until = null; state.done = false; },
+    async older(state) {
+      const page = await getGames(this.path(state.user) + (state.until != null ? `?until=${state.until}` : ""));
+      state.games.push(...page.games);
+      state.until = page.until ?? null;
+      state.done = page.until == null;
+    },
+    more: state => !state.done,
+  },
+};
+let picker = { site: null, user: null, games: [], picked: null };
 const draws = ["agreed", "repetition", "stalemate", "insufficient", "50move", "timevsinsufficient"];
 
-async function chessComGet(path) {
+async function getGames(path) {
   const response = await fetch(path);
   let json = {};
   try { json = await response.json(); } catch (_) { /* Not JSON */ }
@@ -550,27 +591,30 @@ async function chessComGet(path) {
 }
 
 async function fetchGames() {
-  const user = $("ccUser").value.trim();
+  const site = $("ccSite").value, user = $("ccUser").value.trim();
   if (!user) { $("ccUser").focus(); return; }
-  localStorage.setItem("kibitzer.chessCom", user);
-  chessCom = { user, months: [], next: 0, games: [], picked: null };
+  localStorage.setItem("kibitzer.site", site);
+  localStorage.setItem(`kibitzer.${site}`, user);
+  picker = { site, user, games: [], picked: null };
   $("ccList").hidden = true;
   await loading(async () => {
-    chessCom.months = (await chessComGet(`/chess.com/${encodeURIComponent(user)}/games`)).months;
+    await sites[site].first(picker);
     await fetchOlder();
   });
 }
 
-// The games of the months before those fetched, until at least 30 more, or none are left
 async function fetchOlder() {
-  const before = chessCom.games.length;
-  while (chessCom.next < chessCom.months.length && chessCom.games.length - before < 30) {
-    const month = chessCom.months[chessCom.next];
-    const games = (await chessComGet(`/chess.com/${encodeURIComponent(chessCom.user)}/games/${month}`)).games;
-    chessCom.games.push(...games);
-    chessCom.next++;
-  }
+  await sites[picker.site].older(picker);
   showGames();
+}
+
+// The user field of the site chosen, with the name last fetched there
+function chooseSite() {
+  const site = $("ccSite").value;
+  $("ccUser").dataset.tPlaceholder = $("ccUser").dataset.tLabel = `${site}User`;
+  $("ccUser").placeholder = t(`${site}User`);
+  $("ccUser").setAttribute("aria-label", t(`${site}User`));
+  $("ccUser").value = localStorage.getItem(`kibitzer.${site}`) ?? "";
 }
 
 async function loading(work) {
@@ -599,7 +643,7 @@ function gameDate(game) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-// The time control of chess.com, e.g. 180 as 3 min, 180+2 as 3+2, or 1/86400 as 1 d
+// The time control as chess.com writes it, e.g. 180 as 3 min, 180+2 as 3+2, or 1/86400 as 1 d
 function timeControl(game) {
   const tc = game.timeControl ?? "";
   if (tc.includes("/")) return Math.round(Number(tc.split("/")[1]) / 86400) + " d";
@@ -611,38 +655,40 @@ function timeControl(game) {
 }
 
 function showGames() {
-  if (!chessCom.user) return;
+  if (!picker.user) return;
   $("ccList").hidden = false;
   const filter = $("ccFilter").value.trim().toLowerCase(), timeClass = $("ccTimeClass").value, result = $("ccResult").value;
-  const shown = chessCom.games.filter(g =>
+  const shown = picker.games.filter(g =>
     (!timeClass || g.timeClass === timeClass)
     && (!result || outcome(g) === result)
     && (!filter || [g.white.username, g.black.username, g.opening, gameDate(g)].some(v => v && v.toLowerCase().includes(filter))));
   const player = p => `${escapeHtml(p.username ?? "?")}${p.rating != null ? ` <span class="meta">${escapeHtml(p.rating)}</span>` : ""}`;
   $("ccGames").innerHTML = `<thead><tr><th>${t("date")}</th><th>${t("White")}</th><th>${t("Black")}</th><th>${t("result")}</th>`
     + `<th>${t("timeControl")}</th><th>${t("opening")}</th></tr></thead><tbody>`
-    + shown.map(g => `<tr tabindex="0" data-url="${escapeHtml(g.url)}"${g.url === chessCom.picked ? ' class="picked"' : ""}>`
+    + shown.map(g => `<tr tabindex="0" data-url="${escapeHtml(g.url)}"${g.url === picker.picked ? ' class="picked"' : ""}>`
       + `<td>${gameDate(g)}</td><td>${player(g.white)}</td><td>${player(g.black)}</td>`
       + `<td class="${outcome(g)}">${t(outcome(g))}</td>`
       + `<td>${texts[language][g.timeClass] ? t(g.timeClass) : escapeHtml(g.timeClass ?? "")} <span class="meta">${escapeHtml(timeControl(g))}</span></td>`
       + `<td class="opening">${escapeHtml(g.opening ?? "")}</td></tr>`).join("")
-    + (shown.length ? "" : `<tr><td colspan="6" class="meta">${t(chessCom.games.length ? "noGamesMatch" : "noGames")}</td></tr>`)
+    + (shown.length ? "" : `<tr><td colspan="6" class="meta">${t(picker.games.length ? "noGamesMatch" : "noGames")}</td></tr>`)
     + "</tbody>";
-  $("ccCount").textContent = t("gamesShown", { shown: shown.length, loaded: chessCom.games.length });
-  $("ccMore").hidden = chessCom.next >= chessCom.months.length;
+  $("ccCount").textContent = t("gamesShown", { shown: shown.length, loaded: picker.games.length });
+  $("ccMore").hidden = !sites[picker.site].more(picker);
 }
 
 function pick(row) {
-  const game = chessCom.games.find(g => g.url === row.dataset.url);
+  const game = picker.games.find(g => g.url === row.dataset.url);
   if (!game) return;
-  chessCom.picked = game.url;
+  picker.picked = game.url;
   $("pgn").value = game.pgn;
   $("formError").textContent = "";
   for (const r of $("ccGames").querySelectorAll("tr.picked")) r.classList.remove("picked");
   row.classList.add("picked");
 }
 
-$("ccUser").value = localStorage.getItem("kibitzer.chessCom") ?? "";
+$("ccSite").value = sites[localStorage.getItem("kibitzer.site")] ? localStorage.getItem("kibitzer.site") : "chessCom";
+chooseSite();
+$("ccSite").addEventListener("change", chooseSite);
 $("ccFetch").addEventListener("click", fetchGames);
 $("ccUser").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); fetchGames(); } });
 $("ccMore").addEventListener("click", () => loading(fetchOlder));

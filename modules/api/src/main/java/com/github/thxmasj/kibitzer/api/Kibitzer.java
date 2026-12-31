@@ -15,11 +15,12 @@ import com.github.thxmasj.kibitzer.Games;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import reactor.core.publisher.Mono;
 
 /// The API of kibitzer: a game posted in PGN is analysed and annotated by the engine service, and then summed up by a
 /// language model, run locally or online, with what was good, what was bad and what to improve. Its page, at `/`, is a
-/// GUI for it, which also picks the games of a player of chess.com.
+/// GUI for it, which also picks the games of a player of chess.com or Lichess.
 ///
 /// Usage:
 ///
@@ -41,7 +42,7 @@ public final class Kibitzer {
         // The state machine runs the entity types of the same inbox the listener is given
         HttpInbox inbox = Api.inbox(games, sealer);
         StateMachine stateMachine = stateMachine(config, inbox);
-        HttpServer.Listening server = serve(stateMachine, inbox, new Page(config.model(), games.providers()), new ChessCom(config.chessCom()), config.port());
+        HttpServer.Listening server = serve(stateMachine, inbox, new Page(config.model(), games.providers()), List.of(new ChessCom(config.chessCom()), new Lichess(config.lichess())), config.port());
         System.out.println("Listening on port " + server.port() + " after " + Duration.ofNanos(System.nanoTime() - t0).toMillis() + " ms");
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
           server.close(Duration.ofSeconds(10));
@@ -116,7 +117,7 @@ public final class Kibitzer {
     );
   }
 
-  static HttpServer.Listening serve(StateMachine stateMachine, HttpInbox inbox, Page page, ChessCom chessCom, int port) {
+  static HttpServer.Listening serve(StateMachine stateMachine, HttpInbox inbox, Page page, List<GameSite> sites, int port) {
     return new NettyHttpServer(stateMachine, inbox)
         .filter((request, next) -> {
           if (request.method() == Method.GET && request.uri().getPath().equals("/health"))
@@ -124,8 +125,12 @@ public final class Kibitzer {
           HttpResponse<byte[]> response = page.respond(request);
           if (response != null)
             return Mono.just(response);
-          Mono<HttpResponse<byte[]>> games = chessCom.respond(request);
-          return games != null ? games : next.apply(request);
+          for (GameSite site : sites) {
+            Mono<HttpResponse<byte[]>> games = site.respond(request);
+            if (games != null)
+              return games;
+          }
+          return next.apply(request);
         })
         .listen(port);
   }

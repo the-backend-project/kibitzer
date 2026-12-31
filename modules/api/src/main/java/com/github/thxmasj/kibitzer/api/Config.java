@@ -19,6 +19,7 @@ import java.util.Map;
 /// @param maxTokens      the most tokens of a summary
 /// @param credentialsKey the key the credentials of the users' models are sealed with, or null for a random one
 /// @param chessCom       the base URI of the published data of chess.com, which the games to pick are read from
+/// @param lichess        the base URI of Lichess, which the games to pick are read from too
 record Config(
     int port,
     DatabaseClient.Config database,
@@ -33,7 +34,8 @@ record Config(
     int maxTokens,
     Duration summaryTimeout,
     String credentialsKey,
-    URI chessCom
+    URI chessCom,
+    URI lichess
 ) {
 
   static Config fromEnvironment(Map<String, String> env) {
@@ -52,7 +54,8 @@ record Config(
         maxTokens(env),
         Duration.ofSeconds(Long.parseLong(env.getOrDefault("SUMMARY_TIMEOUT_SECONDS", "300"))),
         blankToNull(env.get("CREDENTIALS_KEY")),
-        URI.create(env.getOrDefault("CHESS_COM_URL", "https://api.chess.com/pub"))
+        URI.create(env.getOrDefault("CHESS_COM_URL", "https://api.chess.com/pub")),
+        URI.create(env.getOrDefault("LICHESS_URL", "https://lichess.org"))
     );
   }
 
@@ -71,6 +74,7 @@ record Config(
         Map.of(),
         null,
         0,
+        null,
         null,
         null,
         null
