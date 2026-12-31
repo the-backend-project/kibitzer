@@ -63,6 +63,15 @@
   svg.graph { width: 100%; height: 120px; display: block; margin-top: 16px; }
   .meta { color: var(--muted); font-size: 13px; }
   a { color: var(--accent); }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 0 0 16px; }
+  .tabs button { background: none; color: var(--muted); border: 0; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0;
+    padding: 8px 12px; margin-bottom: -1px; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); }
+  .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  [role=tabpanel][hidden] { display: none; }
+  .chosen { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .chosen.none { color: var(--muted); }
   #ccList { margin-top: 12px; }
   #ccList[hidden] { display: none; }
   .games { max-height: 360px; overflow: auto; margin-top: 10px; border: 1px solid var(--line); border-radius: 6px; }
@@ -143,7 +152,13 @@
 
   <form id="form">
     <section>
-      <h2 data-t="pickGame"></h2>
+      <h2 data-t="game"></h2>
+      <div class="tabs" role="tablist" data-t-label="findGame">
+        <button id="tabPlayer" type="button" role="tab" aria-controls="player" data-source="player" data-t="pickGame"></button>
+        <button id="tabOpening" type="button" role="tab" aria-controls="opening" data-source="opening" data-t="explorer"></button>
+        <button id="tabPaste" type="button" role="tab" aria-controls="paste" data-source="paste" data-t="pasteGame"></button>
+      </div>
+      <div id="player" role="tabpanel" aria-labelledby="tabPlayer">
       <div class="row">
         <select id="ccSite" data-t-label="site" style="flex:0 1 140px">
           <option value="chessCom">chess.com</option>
@@ -178,10 +193,9 @@
         </div>
         <p class="hint" data-t="pickHint"></p>
       </div>
-    </section>
+      </div>
 
-    <section>
-      <h2 data-t="explorer"></h2>
+      <div id="opening" role="tabpanel" aria-labelledby="tabOpening" hidden>
       <p class="hint" style="margin:0 0 12px" data-t="explorerHint"></p>
       <div class="explorer">
         <div id="board" class="board" role="grid" data-t-label="board"></div>
@@ -209,15 +223,17 @@
         <div class="games"><table id="exGames"></table></div>
         <p class="hint" data-t="explorerPickHint"></p>
       </div>
-    </section>
+      </div>
 
-    <section>
-      <label for="pgn" data-t="game"></label>
-      <textarea id="pgn" spellcheck="false" placeholder="[White &quot;...&quot;]&#10;[Black &quot;...&quot;]&#10;&#10;1. e4 e5 2. Nf3 ..." required></textarea>
+      <div id="paste" role="tabpanel" aria-labelledby="tabPaste" hidden>
+      <label for="pgn">PGN</label>
+      <textarea id="pgn" spellcheck="false" placeholder="[White &quot;...&quot;]&#10;[Black &quot;...&quot;]&#10;&#10;1. e4 e5 2. Nf3 ..."></textarea>
       <div class="row" style="margin-top:10px">
         <input id="file" type="file" accept=".pgn,text/plain,application/x-chess-pgn">
       </div>
       <p class="hint" data-t="gameHint"></p>
+      </div>
+      <p id="chosen" class="chosen" aria-live="polite"></p>
     </section>
 
     <section>
@@ -307,8 +323,9 @@ let shown = null;
 const texts = {
   no: {
     language: "Språk",
-    lead: "Lim inn eller last opp et sjakkparti i PGN, velg et av partiene dine på chess.com eller Lichess, eller finn et på Lichess etter åpningen. Stockfish analyserer hvert trekk, og en språkmodell du velger oppsummerer partiet.",
-    pickGame: "Fra chess.com eller Lichess",
+    lead: "Lim inn eller last opp et sjakkparti i PGN, velg et parti av en spiller på chess.com eller Lichess, eller finn et på Lichess etter åpningen. Stockfish analyserer hvert trekk, og en språkmodell du velger oppsummerer partiet.",
+    findGame: "Måter å finne partiet på",
+    pickGame: "Velg et parti av en spiller",
     site: "Nettsted",
     chessComUser: "Brukernavn på chess.com",
     lichessUser: "Brukernavn på Lichess",
@@ -333,8 +350,8 @@ const texts = {
     gamesShown: "{shown} av {loaded} partier hentet",
     noGames: "Ingen partier.",
     noGamesMatch: "Ingen partier passer filteret.",
-    pickHint: "Velg et parti for å legge det inn under. Filteret gjelder partiene som er hentet: hent eldre partier for å se flere. Varianter som Chess960 er utelatt.",
-    explorer: "Søk etter åpningen på Lichess",
+    pickHint: "Velg et parti for å analysere det. Filteret gjelder partiene som er hentet: hent eldre partier for å se flere. Varianter som Chess960 er utelatt.",
+    explorer: "Finn et parti etter åpningen",
     explorerHint: "Spill trekkene på brettet, og søk etter partiene som begynner med dem, blant partiene spilt på Lichess eller mesterpartiene.",
     board: "Brett",
     promoteTo: "Forvandle til",
@@ -351,8 +368,12 @@ const texts = {
     nextMoves: "Neste trekk:",
     noExplorerGames: "Ingen partier begynner med disse trekkene.",
     event: "Turnering",
-    explorerPickHint: "Velg et parti for å legge det inn under. Lichess gir de beste og de nyeste partiene, opptil åtte, eller opptil 15 mesterpartier. Et neste trekk spiller det og søker igjen.",
+    explorerPickHint: "Velg et parti for å analysere det. Lichess gir de beste og de nyeste partiene, opptil åtte, eller opptil 15 mesterpartier. Et neste trekk spiller det og søker igjen.",
     game: "Parti",
+    pasteGame: "Lim inn eller last opp PGN",
+    chosenGame: "Partiet som analyseres: {game}",
+    pastedGame: "PGN-en som er limt inn",
+    noGameChosen: "Ikke noe parti er valgt ennå. Velg eller lim inn et parti over.",
     gameHint: "Ett parti, på høyst 64 KB og 600 halvtrekk. Du kan også slippe en fil i tekstfeltet.",
     summedUpBy: "Oppsummert av",
     provider: "Leverandør",
@@ -415,8 +436,9 @@ const texts = {
   },
   en: {
     language: "Language",
-    lead: "Paste or upload a chess game in PGN, pick one of your games on chess.com or Lichess, or find one on Lichess by its opening. Stockfish analyses every move, and a language model of your choice sums up the game.",
-    pickGame: "From chess.com or Lichess",
+    lead: "Paste or upload a chess game in PGN, pick a player's game on chess.com or Lichess, or find one on Lichess by its opening. Stockfish analyses every move, and a language model of your choice sums up the game.",
+    findGame: "Ways to find the game",
+    pickGame: "Select a player's game",
     site: "Site",
     chessComUser: "User name on chess.com",
     lichessUser: "User name on Lichess",
@@ -441,8 +463,8 @@ const texts = {
     gamesShown: "{shown} of {loaded} games fetched",
     noGames: "No games.",
     noGamesMatch: "No games match the filter.",
-    pickHint: "Pick a game to put it in below. The filter applies to the games fetched: fetch older games to see more. Variants such as Chess960 are left out.",
-    explorer: "Search Lichess by the opening",
+    pickHint: "Pick a game to analyse it. The filter applies to the games fetched: fetch older games to see more. Variants such as Chess960 are left out.",
+    explorer: "Find a game by its opening",
     explorerHint: "Play the moves on the board, and search for the games that begin with them, among the games played on Lichess or the games of masters.",
     board: "Board",
     promoteTo: "Promote to",
@@ -459,8 +481,12 @@ const texts = {
     nextMoves: "Next moves:",
     noExplorerGames: "No games begin with these moves.",
     event: "Event",
-    explorerPickHint: "Pick a game to put it in below. Lichess gives the top and the latest games, up to eight, or up to 15 games of masters. A next move plays it and searches again.",
+    explorerPickHint: "Pick a game to analyse it. Lichess gives the top and the latest games, up to eight, or up to 15 games of masters. A next move plays it and searches again.",
     game: "Game",
+    pasteGame: "Paste or upload a PGN",
+    chosenGame: "The game to analyse: {game}",
+    pastedGame: "the PGN pasted",
+    noGameChosen: "No game is chosen yet. Pick or paste one above.",
     gameHint: "One game, of at most 64 KB and 600 half-moves. You can also drop a file on the text box.",
     summedUpBy: "Summed up by",
     provider: "Provider",
@@ -523,8 +549,9 @@ const texts = {
   },
   pl: {
     language: "Język",
-    lead: "Wklej lub prześlij partię szachową w formacie PGN, wybierz jedną ze swoich partii na chess.com lub Lichess albo znajdź partię na Lichess według otwarcia. Stockfish analizuje każdy ruch, a wybrany przez Ciebie model językowy podsumowuje partię.",
-    pickGame: "Z chess.com lub Lichess",
+    lead: "Wklej lub prześlij partię szachową w formacie PGN, wybierz partię gracza na chess.com lub Lichess albo znajdź partię na Lichess według otwarcia. Stockfish analizuje każdy ruch, a wybrany przez Ciebie model językowy podsumowuje partię.",
+    findGame: "Sposoby znalezienia partii",
+    pickGame: "Wybierz partię gracza",
     site: "Serwis",
     chessComUser: "Nazwa użytkownika na chess.com",
     lichessUser: "Nazwa użytkownika na Lichess",
@@ -549,8 +576,8 @@ const texts = {
     gamesShown: "{shown} z {loaded} pobranych partii",
     noGames: "Brak partii.",
     noGamesMatch: "Żadna partia nie pasuje do filtra.",
-    pickHint: "Wybierz partię, aby wstawić ją poniżej. Filtr dotyczy pobranych partii: pobierz starsze, aby zobaczyć więcej. Warianty, takie jak Chess960, są pominięte.",
-    explorer: "Szukaj w Lichess według otwarcia",
+    pickHint: "Wybierz partię, aby ją przeanalizować. Filtr dotyczy pobranych partii: pobierz starsze, aby zobaczyć więcej. Warianty, takie jak Chess960, są pominięte.",
+    explorer: "Znajdź partię według otwarcia",
     explorerHint: "Zagraj ruchy na szachownicy i wyszukaj partie, które się od nich zaczynają, wśród partii rozegranych na Lichess lub partii mistrzów.",
     board: "Szachownica",
     promoteTo: "Promuj na",
@@ -567,8 +594,12 @@ const texts = {
     nextMoves: "Następne ruchy:",
     noExplorerGames: "Żadna partia nie zaczyna się od tych ruchów.",
     event: "Turniej",
-    explorerPickHint: "Wybierz partię, aby wstawić ją poniżej. Lichess podaje najlepsze i najnowsze partie, do ośmiu, lub do 15 partii mistrzów. Następny ruch zostaje zagrany i wyszukiwanie się powtarza.",
+    explorerPickHint: "Wybierz partię, aby ją przeanalizować. Lichess podaje najlepsze i najnowsze partie, do ośmiu, lub do 15 partii mistrzów. Następny ruch zostaje zagrany i wyszukiwanie się powtarza.",
     game: "Partia",
+    pasteGame: "Wklej lub prześlij PGN",
+    chosenGame: "Partia do analizy: {game}",
+    pastedGame: "wklejony PGN",
+    noGameChosen: "Nie wybrano jeszcze partii. Wybierz lub wklej partię powyżej.",
     gameHint: "Jedna partia, o rozmiarze do 64 KB i do 600 półruchów. Możesz też upuścić plik na pole tekstowe.",
     summedUpBy: "Podsumowuje",
     provider: "Dostawca",
@@ -734,14 +765,68 @@ function updateProvider(changed, model) {
   $("remember").checked = key != null;
 }
 
+// The ways of finding a game, each in a tab of its own, of which the page shows the one chosen
+const tabs = [...document.querySelectorAll("[role=tab]")];
+
+function chooseTab(tab) {
+  for (const other of tabs) {
+    const selected = other === tab;
+    other.setAttribute("aria-selected", selected);
+    other.tabIndex = selected ? 0 : -1;
+    $(other.getAttribute("aria-controls")).hidden = !selected;
+  }
+  localStorage.setItem("kibitzer.source", tab.dataset.source);
+}
+
+for (const tab of tabs) {
+  tab.addEventListener("click", () => chooseTab(tab));
+  tab.addEventListener("keydown", e => {
+    const i = tabs.indexOf(tab);
+    const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    chooseTab(next);
+    next.focus();
+  });
+}
+chooseTab(tabs.find(tab => tab.dataset.source === localStorage.getItem("kibitzer.source")) ?? tabs[0]);
+
+// Puts the game found in one of the tabs in the form, which forgets a game picked in another
+function setGame(pgn, source) {
+  $("pgn").value = pgn;
+  $("formError").textContent = "";
+  if (source !== "player") picker.picked = null;
+  if (source !== "opening") explorer.picked = null;
+  for (const [table, picked] of [["ccGames", picker.picked], ["exGames", explorer.picked]])
+    if (!picked) for (const r of $(table).querySelectorAll("tr.picked")) r.classList.remove("picked");
+  showChosen();
+}
+
+// Says which game is to be analysed, by the players and the date in its tags, as the tabs but one are hidden
+function showChosen() {
+  const pgn = $("pgn").value;
+  const tag = name => {
+    const value = pgn.match(new RegExp(`^\\s*\\[${name}\\s+"([^"]*)"\\s*\\]`, "m"))?.[1];
+    return value && !/^[?.]*$/.test(value) ? value : null;
+  };
+  const players = [tag("White"), tag("Black")];
+  const game = players.some(Boolean)
+    ? players.map(player => player ?? "?").join(" – ") + (tag("Date") ? `, ${tag("Date")}` : "")
+    : t("pastedGame");
+  $("chosen").textContent = pgn.trim() ? t("chosenGame", { game }) : t("noGameChosen");
+  $("chosen").classList.toggle("none", !pgn.trim());
+}
+
 function readFile(file) {
   if (!file) return;
   if (file.size > 64 * 1024) { $("formError").textContent = t("fileTooLarge"); return; }
   const reader = new FileReader();
-  reader.onload = () => { $("pgn").value = reader.result; $("formError").textContent = ""; };
+  reader.onload = () => setGame(reader.result, "paste");
   reader.readAsText(file);
 }
 
+$("pgn").addEventListener("input", () => setGame($("pgn").value, "paste"));
 $("file").addEventListener("change", e => readFile(e.target.files[0]));
 $("pgn").addEventListener("dragover", e => { e.preventDefault(); $("pgn").classList.add("drop"); });
 $("pgn").addEventListener("dragleave", () => $("pgn").classList.remove("drop"));
@@ -875,9 +960,8 @@ function showGames() {
 function pick(row) {
   const game = picker.games.find(g => g.url === row.dataset.url);
   if (!game) return;
+  setGame(game.pgn, "player");
   picker.picked = game.url;
-  $("pgn").value = game.pgn;
-  $("formError").textContent = "";
   for (const r of $("ccGames").querySelectorAll("tr.picked")) r.classList.remove("picked");
   row.classList.add("picked");
 }
@@ -1036,8 +1120,7 @@ async function pickExplored(row) {
   $("exError").textContent = t("fetching");
   try {
     const game = await getGames(`/lichess/explorer/${explorer.db}/${encodeURIComponent(id)}/pgn`);
-    $("pgn").value = game.pgn;
-    $("formError").textContent = "";
+    setGame(game.pgn, "opening");
     explorer.picked = id;
     for (const r of $("exGames").querySelectorAll("tr.picked")) r.classList.remove("picked");
     row.classList.add("picked");
@@ -1070,6 +1153,7 @@ $("exGames").addEventListener("keydown", e => {
 $("form").addEventListener("submit", async e => {
   e.preventDefault();
   $("formError").textContent = "";
+  if (!$("pgn").value.trim()) { $("formError").textContent = t("noGameChosen"); return; }
   const headers = { "Content-Type": "application/x-chess-pgn", "Summary-Language": language };
   const provider = $("provider").value;
   if (choice() === "own") {
@@ -1111,6 +1195,7 @@ $("language").addEventListener("change", () => {
   showGames();
   drawBoard();
   showExplorer();
+  showChosen();
 });
 window.addEventListener("hashchange", show);
 
@@ -1363,6 +1448,7 @@ document.addEventListener("keydown", e => {
 });
 
 translate();
+showChosen();
 loadModels();
 loadBoard();
 show();
