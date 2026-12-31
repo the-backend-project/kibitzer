@@ -25,6 +25,23 @@ record Board(String fen, List<String> legalMoves, boolean check) {
     return check && legalMoves.isEmpty();
   }
 
+  /// The material of the side, in pawns: 1 for a pawn, 3 for a knight or a bishop, 5 for a rook and 9 for a queen,
+  /// less the material of the other side
+  int material(boolean white) {
+    int balance = 0;
+    for (char c : fen.split(" ")[0].toCharArray()) {
+      int value = switch (Character.toLowerCase(c)) {
+        case 'p' -> 1;
+        case 'n', 'b' -> 3;
+        case 'r' -> 5;
+        case 'q' -> 9;
+        default -> 0;
+      };
+      balance += Character.isUpperCase(c) == white ? value : -value;
+    }
+    return balance;
+  }
+
   /// The piece on a square, e.g. `P` for a white pawn or `n` for a black knight, or `.` if it is empty
   char at(String square) {
     int file = square.charAt(0) - 'a';

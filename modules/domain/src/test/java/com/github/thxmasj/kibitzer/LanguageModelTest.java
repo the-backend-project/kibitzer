@@ -17,7 +17,7 @@ public class LanguageModelTest {
 
   private static final Analysis analysis = new Analysis(
       "Stockfish 19", 18, Map.of("White", "A", "Black", "B"), "1-0", List.of(),
-      new Analysis.Side(95, 10, 0, 0, 0), new Analysis.Side(95, 10, 0, 0, 0), "1. e4 1-0\n", null
+      new Analysis.Side(95, 10, 0, 0, 0, 0, 0), new Analysis.Side(95, 10, 0, 0, 0, 0, 0), "1. e4 1-0\n", null
   );
 
   @Test

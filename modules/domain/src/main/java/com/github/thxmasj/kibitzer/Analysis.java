@@ -2,6 +2,8 @@ package com.github.thxmasj.kibitzer;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 
 /// The analysis of a game by the engine, as the engine service answers it, or why it could not be analysed
 ///
@@ -33,9 +35,9 @@ public record Analysis(
   }
 
   /// How good a move is, by how much it lowers the chance of winning of the side making it, as Lichess classifies
-  /// moves
+  /// moves, and the brilliant moves and misses, after chess.com's description of them
   public enum Classification {
-    Best, Good, Inaccuracy, Mistake, Blunder;
+    Brilliant, Best, Good, Inaccuracy, Mistake, Miss, Blunder;
 
     /// @param best          whether the move is the one the engine found best
     /// @param winChanceLoss how much the move lowers the chance of winning, in percentage points
@@ -47,6 +49,33 @@ public record Analysis(
       if (winChanceLoss >= 5)
         return Inaccuracy;
       return best ? Best : Good;
+    }
+
+    /// Whether a move is brilliant, as chess.com describes it: a good piece sacrifice, the best or nearly the best
+    /// move, after which the side making it isn't in a bad position, and without which it wouldn't be completely
+    /// winning. The conditions are checked in this order, and the suppliers called only as far as they are needed.
+    ///
+    /// @param winChanceLoss    how much the move lowers the chance of winning, at most 2 percentage points
+    /// @param winChance        the chance of winning after the move, in percent, at least 50
+    /// @param sacrifice        whether the move gives up a piece, which the opponent's best line doesn't give back
+    /// @param winChanceWithout the chance of winning after the best other move, in percent, less than 90
+    public static boolean brilliant(double winChanceLoss, double winChance, BooleanSupplier sacrifice, DoubleSupplier winChanceWithout) {
+      return winChanceLoss <= 2 && winChance >= 50 && sacrifice.getAsBoolean() && winChanceWithout.getAsDouble() < 90;
+    }
+
+    /// Whether a move is a miss, as chess.com describes it: a failure to make use of the opponent's mistake, and to
+    /// gain a winning position, a chance of winning of 70 percent or more, often for an equal or worse one. A blunder
+    /// that leaves the side making it losing, with a chance of winning of less than 30 percent, stays a blunder.
+    ///
+    /// @param opponentsMove the classification of the opponent's move before it, a mistake or blunder
+    /// @param move          the classification of the move by how much it lowers the chance of winning, an
+    ///                      inaccuracy, mistake or blunder
+    /// @param bestWinChance the chance of winning after the best move, in percent, at least 70
+    /// @param winChance     the chance of winning after the move, in percent, less than 70
+    public static boolean miss(Classification opponentsMove, Classification move, double bestWinChance, double winChance) {
+      return (opponentsMove == Mistake || opponentsMove == Blunder)
+          && (move == Inaccuracy || move == Mistake || move == Blunder && winChance >= 30)
+          && bestWinChance >= 70 && winChance < 70;
     }
   }
 
@@ -84,6 +113,8 @@ public record Analysis(
   /// @param accuracy              the mean of the accuracy of the moves, from 0 to 100, as Lichess calculates the
   ///                              accuracy of a move
   /// @param averageCentipawnLoss  the mean centipawn loss of the moves
-  public record Side(double accuracy, int averageCentipawnLoss, int inaccuracies, int mistakes, int blunders) {}
+  /// @param misses                the misses, which are counted neither as inaccuracies, mistakes nor blunders
+  /// @param brilliants            the brilliant moves
+  public record Side(double accuracy, int averageCentipawnLoss, int inaccuracies, int mistakes, int blunders, int misses, int brilliants) {}
 
 }

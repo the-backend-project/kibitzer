@@ -123,14 +123,24 @@ winning is calculated from the centipawns as Lichess does, and the moves are cla
 | `Mistake` | 10 or more | `?` |
 | `Blunder` | 15 or more | `??` |
 
+Two more classifications follow [chess.com's description of them](https://support.chess.com/en/articles/8572705-how-are-moves-classified-what-is-a-blunder-or-brilliant-and-etc),
+which doesn't give its thresholds, so these are Kibitzer's own, and don't depend on the players' ratings:
+
+| Classification | When | In the PGN |
+|---|---|---|
+| `Brilliant` | A good piece sacrifice: the best move, or one that loses at most 2 percentage points; the chance of winning after it at least 50 percent; the material of the side making it at least 2 pawns less than before it, both after the opponent's best reply and after its own next move in the engine's line, which a trade or a recapture doesn't make it; and the chance of winning after the best other move, which the engine searches for such a move only, less than 90 percent | `!!` and the comment `Brilliant.` |
+| `Miss` | A failure to make use of the opponent's mistake or blunder: the best move had a chance of winning of 70 percent or more, and the move leaves less, and lowers it by 5 percentage points or more. A blunder that leaves less than 30 percent stays a blunder. | No symbol, which PGN has none for, but the comment `Miss.` and the best move as a variation |
+
+Analyses made before these were added keep their classifications.
+
 Every move of the annotated game has the evaluation after it in a comment, e.g. `{ [%eval 0.35] }` or
 `{ [%eval #-3] }` in pawns from white's side, which chess GUIs and Lichess show as a graph, and every inaccuracy,
-mistake and blunder the best move as a variation. The tag `Annotator` tells the engine and depth. For each side the
-analysis has the number of inaccuracies, mistakes and blunders, the average centipawn loss, and the accuracy, the mean
+mistake, miss and blunder the best move as a variation. The tag `Annotator` tells the engine and depth. For each side the
+analysis has the number of inaccuracies, mistakes, misses, blunders and brilliant moves, the average centipawn loss, and the accuracy, the mean
 of the accuracy of the moves as Lichess calculates it.
 
-The page marks every move in its list of the moves with the colour of its classification and, for an inaccuracy,
-mistake or blunder, its symbol, and counts the moves of each classification below the list. An analysis made before
+The page marks every move in its list of the moves with the colour of its classification and, for a brilliant move,
+an inaccuracy, a mistake, a miss or a blunder, its symbol, `✕` for a miss, and counts the moves of each classification below the list. An analysis made before
 the moves had their positions has the list without the board.
 
 The engine image has Stockfish 19, the latest release, as the universal Linux executable of the release, which
@@ -189,8 +199,8 @@ here and in `build.yml`.
 ## Summaries
 
 Once a game is analysed, the language model is asked to sum it up for the players, with an overview, what went well,
-what went wrong and what to improve, from the analysis: the tags, the play of each side, the inaccuracies, mistakes
-and blunders with the best moves, and the annotated game. The summary is in Markdown, in the language the user chose,
+what went wrong and what to improve, from the analysis: the tags, the play of each side, the brilliant moves, the
+inaccuracies, mistakes, misses and blunders with the best moves, and the annotated game. The summary is in Markdown, in the language the user chose,
 or else in the language configured, `SUMMARY_LANGUAGE`.
 
 A user chooses the language on the page, which is shown in it too, Norwegian by default, or by the header

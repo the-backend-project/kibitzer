@@ -71,7 +71,7 @@ final class Analyser {
       boolean best = uci.equals(search.bestMove());
       double winChanceLoss = best ? 0 : Math.max(0, bestScore.winChance() - playedScore.winChance());
       int centipawnLoss = best ? 0 : Math.max(0, bestScore.boundedCentipawns() - playedScore.boundedCentipawns());
-      var classification = Classification.of(best, winChanceLoss);
+      var classification = classify(engine, startFen, played, i, boards, searches, moves, winChanceLoss, best);
       String san = before.san(uci) + suffix(after);
       String bestSan = search.bestMove() != null ? before.san(search.bestMove()) + suffix(engine.board(startFen, append(played.subList(0, i), search.bestMove()))) : san;
       Score whiteScore = before.whiteToMove() ? playedScore : playedScore.negate();
@@ -81,12 +81,16 @@ final class Analyser {
       String variation = null;
       String symbol = "";
       switch (classification) {
+        case Brilliant -> symbol = "!!";
         case Inaccuracy -> symbol = "?!";
         case Mistake -> symbol = "?";
         case Blunder -> symbol = "??";
         default -> {}
       }
-      if (!symbol.isEmpty()) {
+      if (classification == Classification.Brilliant)
+        comment += " Brilliant.";
+      else if (!symbol.isEmpty() || classification == Classification.Miss) {
+        // PGN has no symbol for a miss
         comment += " " + classification + ". " + bestSan + " was best.";
         variation = bestSan;
       }
@@ -110,6 +114,64 @@ final class Analyser {
     );
   }
 
+  /// The classification of the move with the index i, by how much it lowers the chance of winning, and whether it is
+  /// brilliant or a miss
+  private Classification classify(
+      Stockfish engine,
+      String startFen,
+      List<String> played,
+      int i,
+      List<Board> boards,
+      List<Search> searches,
+      List<Move> earlier,
+      double winChanceLoss,
+      boolean best
+  ) {
+    Search search = searches.get(i);
+    Search reply = searches.get(i + 1);
+    double bestWinChance = search.score().winChance();
+    double winChance = reply.score().negate().winChance();
+    var classification = Classification.of(best, winChanceLoss);
+    return switch (classification) {
+      case Inaccuracy, Mistake, Blunder -> i > 0 && Classification.miss(earlier.get(i - 1).classification(), classification, bestWinChance, winChance)
+          ? Classification.Miss
+          : classification;
+      case Best, Good -> Classification.brilliant(
+          winChanceLoss,
+          winChance,
+          () -> sacrifice(engine, startFen, played.subList(0, i + 1), boards.get(i), reply.line()),
+          () -> best ? winChanceWithout(engine, startFen, played.subList(0, i), boards.get(i), played.get(i)) : bestWinChance
+      ) ? Classification.Brilliant : classification;
+      default -> classification;
+    };
+  }
+
+  /// Whether the move gives up a piece: whether the material of the side making it, after the opponent's best reply
+  /// and after its own next move in the engine's line, is at least 2 pawns less than before the move, which a
+  /// trade or a recapture doesn't make it
+  private static boolean sacrifice(Stockfish engine, String startFen, List<String> played, Board before, List<String> line) {
+    if (line.isEmpty())
+      return false;
+    boolean white = before.whiteToMove();
+    int balance = before.material(white);
+    for (int ply = 1; ply <= Math.min(2, line.size()); ply++) {
+      var moves = new ArrayList<>(played);
+      moves.addAll(line.subList(0, ply));
+      if (balance - engine.board(startFen, moves).material(white) < 2)
+        return false;
+    }
+    return true;
+  }
+
+  /// The chance of winning after the best move other than the move, in percent, or 100 if there is no other move, so
+  /// that a forced move isn't brilliant
+  private double winChanceWithout(Stockfish engine, String startFen, List<String> played, Board before, String move) {
+    List<String> others = before.legalMoves().stream().filter(m -> !m.equals(move)).toList();
+    if (others.isEmpty())
+      return 100;
+    return engine.search(startFen, played, settings.depth(), others).score().winChance();
+  }
+
   /// The suffix of a move giving check or mate, by the position after it
   private static String suffix(Board after) {
     return after.isMate() ? "#" : after.check() ? "+" : "";
@@ -124,7 +186,7 @@ final class Analyser {
   private static Side side(List<Move> moves, boolean white) {
     List<Move> own = moves.stream().filter(m -> m.white() == white).toList();
     if (own.isEmpty())
-      return new Side(100, 0, 0, 0, 0);
+      return new Side(100, 0, 0, 0, 0, 0, 0);
     // The accuracy of a move as Lichess calculates it from the loss of winning chance
     double accuracy = own.stream()
         .mapToDouble(m -> Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * m.winChanceLoss()) - 3.1669)))
@@ -135,7 +197,9 @@ final class Analyser {
         acpl,
         count(own, Classification.Inaccuracy),
         count(own, Classification.Mistake),
-        count(own, Classification.Blunder)
+        count(own, Classification.Blunder),
+        count(own, Classification.Miss),
+        count(own, Classification.Brilliant)
     );
   }
 
