@@ -9,8 +9,9 @@ apply here. In particular:
   concepts, everything is as private as its users allow, and there are no dependency cycles. The domain is in
   `domain`, and each process, the API and the engine service, in a module of its own that depends on it.
 - Run `mvn verify` before opening a pull request. The tests of the API need SQL Server on port 11433
-  (`bin/start-mssql.sh`). In a Docker sandbox the database runs on the host: don't start one, ask the user to if the
-  tests can't connect.
+  (`bin/start-mssql.sh`). In a Docker sandbox the database runs in the sandbox's own Docker, as the backend project's
+  do: start it there with the script. If SQL Server exits at once, the sandbox wasn't created with 4K pages: tell the
+  user.
 - After adding or upgrading a dependency or plugin, record the checksums and sort `.mvn/checksums/checksums.sha256`
   with `LC_ALL=C sort`, as the backend project does.
 - After changing the entity types, draw the diagrams again with `bin/draw-diagrams.sh`, and look at them before
