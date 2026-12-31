@@ -75,7 +75,8 @@ final class Analyser {
       String san = before.san(uci) + suffix(after);
       String bestSan = search.bestMove() != null ? before.san(search.bestMove()) + suffix(engine.board(startFen, append(played.subList(0, i), search.bestMove()))) : san;
       Score whiteScore = before.whiteToMove() ? playedScore : playedScore.negate();
-      moves.add(new Move(i + 1, before.fullMove(), before.whiteToMove(), san, best ? san : bestSan, whiteScore.pgn(), centipawnLoss, round(winChanceLoss), classification));
+      moves.add(new Move(i + 1, before.fullMove(), before.whiteToMove(), san, best ? san : bestSan, whiteScore.pgn(), centipawnLoss, round(winChanceLoss), classification,
+          uci, best || search.bestMove() == null ? uci : search.bestMove(), after.fen()));
       String comment = "[%eval " + whiteScore.pgn() + "]";
       String variation = null;
       String symbol = "";
