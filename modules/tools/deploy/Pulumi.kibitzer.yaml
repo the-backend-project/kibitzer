@@ -4,7 +4,7 @@
 # the README.
 config:
   azure-native:location: swedencentral
-  kibitzer:registry: the-backend-project
+  kibitzer:registry: ghcr.io/the-backend-project
   # swedencentral has had no capacity for new Container Apps environments, see "Deploying to Azure" in the README
   kibitzer:engineLocation: uksouth
   kibitzer:llmApi: anthropic
