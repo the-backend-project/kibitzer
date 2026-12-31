@@ -59,8 +59,8 @@ services:
       - bash
       - -c
       - >-
-        until /opt/mssql-tools18/bin/sqlcmd -C -b -S database -U sa -i /init-server.sql
-        && /opt/mssql-tools18/bin/sqlcmd -C -b -S database -U sa -d kibitzer -i /init-database.sql; do sleep 1; done
+        until /opt/mssql-tools18/bin/sqlcmd -C -b -S database -U sa -i /init-server.sql; do sleep 1; done
+        && until /opt/mssql-tools18/bin/sqlcmd -C -b -S database -U sa -d kibitzer -i /init-database.sql; do sleep 1; done
 
   migrate:
     build:
@@ -98,7 +98,7 @@ services:
       - "8080:8080"
     environment:
       <<: *database
-      DATABASE_USER: kibitzer
+      DATABASE_USER: kibitzer_api
       DATABASE_PASSWORD: K1bitzer_Passw0rd
       ENGINE_URL: http://engine:8080
       ENGINE_KEY: ${ENGINE_KEY:-}
