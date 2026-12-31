@@ -139,8 +139,8 @@ public class KibitzerTest {
             new Move(6, 3, false, "Nf6", "g6", "#1", 1300, 50, Classification.Blunder,
                 "g8f6", "g7g6", "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4")
         ),
-        new Side(90, 30, 0, 0, 0),
-        new Side(40, 200, 0, 0, 1),
+        new Side(90, 30, 0, 0, 0, 0, 0),
+        new Side(40, 200, 0, 0, 1, 0, 0),
         "[White \"Scholar\"]\n\n3. Qh5 Nf6?? 4. Qxf7# 1-0\n",
         null
     );

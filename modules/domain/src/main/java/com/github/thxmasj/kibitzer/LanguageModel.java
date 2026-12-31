@@ -157,8 +157,9 @@ public record LanguageModel(String api, URI uri, String model, String apiKey, St
 
         1. **Overview**: the opening, how the game went and what decided it.
         2. **What went well**: the strong moves and good decisions of each side.
-        3. **What went wrong**: the inaccuracies, mistakes and blunders that mattered, with the move played, the \
-        better move and why it was better.
+        3. **What went wrong**: the inaccuracies, mistakes, misses and blunders that mattered, with the move \
+        played, the better move and why it was better. A miss is a move that didn't make use of the opponent's \
+        mistake.
         4. **What to improve**: two or three concrete things each player should work on, from the patterns in the \
         game.
 
@@ -173,13 +174,19 @@ public record LanguageModel(String api, URI uri, String model, String apiKey, St
     prompt.append("Analysed by ").append(analysis.engine()).append(" to depth ").append(analysis.depth()).append(".\n\n");
     prompt.append("White: ").append(describe(analysis.white())).append('\n');
     prompt.append("Black: ").append(describe(analysis.black())).append("\n\n");
+    List<String> brilliants = new ArrayList<>();
     List<String> errors = new ArrayList<>();
     for (Move move : analysis.moves())
-      if (move.classification() == Classification.Inaccuracy || move.classification() == Classification.Mistake || move.classification() == Classification.Blunder)
+      if (move.classification() == Classification.Brilliant)
+        brilliants.add("- " + move.moveNumber() + (move.white() ? ". " : "... ") + move.san() + ": brilliant, a piece sacrifice"
+            + ", evaluation after the move " + move.evaluation());
+      else if (List.of(Classification.Inaccuracy, Classification.Mistake, Classification.Miss, Classification.Blunder).contains(move.classification()))
         errors.add("- " + move.moveNumber() + (move.white() ? ". " : "... ") + move.san() + ": " + move.classification().name().toLowerCase()
             + ", " + move.best() + " was best, evaluation after the move " + move.evaluation()
             + ", lost " + move.winChanceLoss() + " percentage points of winning chance");
-    prompt.append(errors.isEmpty() ? "Neither side made an inaccuracy, mistake or blunder.\n" : "The inaccuracies, mistakes and blunders:\n" + String.join("\n", errors) + "\n");
+    if (!brilliants.isEmpty())
+      prompt.append("The brilliant moves:\n").append(String.join("\n", brilliants)).append('\n');
+    prompt.append(errors.isEmpty() ? "Neither side made an inaccuracy, mistake, miss or blunder.\n" : "The inaccuracies, mistakes, misses and blunders:\n" + String.join("\n", errors) + "\n");
     prompt.append("\nThe annotated game:\n\n").append(analysis.annotatedPgn());
     return prompt.toString();
   }
@@ -193,7 +200,8 @@ public record LanguageModel(String api, URI uri, String model, String apiKey, St
 
   private static String describe(Side side) {
     return "accuracy " + side.accuracy() + "%, average centipawn loss " + side.averageCentipawnLoss() + ", "
-        + side.inaccuracies() + " inaccuracies, " + side.mistakes() + " mistakes, " + side.blunders() + " blunders";
+        + side.inaccuracies() + " inaccuracies, " + side.mistakes() + " mistakes, " + side.misses() + " misses, " + side.blunders() + " blunders, "
+        + side.brilliants() + " brilliant moves";
   }
 
 }

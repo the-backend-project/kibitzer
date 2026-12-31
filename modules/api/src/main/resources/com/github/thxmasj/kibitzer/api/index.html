@@ -10,13 +10,13 @@
     color-scheme: light dark;
     --bg: #f7f6f3; --panel: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e2e0da;
     --accent: #2f6f4f; --accent-text: #ffffff; --error: #b3261e;
-    --inaccuracy: #b7791f; --mistake: #c05621; --blunder: #b3261e;
+    --inaccuracy: #b7791f; --mistake: #c05621; --blunder: #b3261e; --brilliant: #13857f; --miss: #a3347a;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #161617; --panel: #1f1f21; --text: #ececee; --muted: #9a9aa0; --line: #333336;
       --accent: #5fae86; --accent-text: #0c1f15; --error: #f2817a;
-      --inaccuracy: #e3b341; --mistake: #f0883e; --blunder: #f2817a;
+      --inaccuracy: #e3b341; --mistake: #f0883e; --blunder: #f2817a; --brilliant: #3cc8bd; --miss: #e27bbd;
     }
   }
   * { box-sizing: border-box; }
@@ -59,6 +59,7 @@
   .tag { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 4px; padding: 0 6px; color: #fff; }
   .Best { background: var(--accent); } .Good { background: var(--muted); }
   .Inaccuracy { background: var(--inaccuracy); } .Mistake { background: var(--mistake); } .Blunder { background: var(--blunder); }
+  .Brilliant { background: var(--brilliant); } .Miss { background: var(--miss); }
   svg.graph { width: 100%; height: 120px; display: block; margin-top: 16px; }
   .meta { color: var(--muted); font-size: 13px; }
   a { color: var(--accent); }
@@ -116,7 +117,8 @@
   .moveList .no { color: var(--muted); padding: 2px 6px; text-align: right; }
   .mv { background: none; color: var(--text); font-weight: 500; text-align: left; padding: 2px 6px; border-radius: 4px; }
   .mv[data-c=Inaccuracy] { color: var(--inaccuracy); } .mv[data-c=Mistake] { color: var(--mistake); } .mv[data-c=Blunder] { color: var(--blunder); }
-  .mv[data-c=Inaccuracy], .mv[data-c=Mistake], .mv[data-c=Blunder] { font-weight: 700; }
+  .mv[data-c=Brilliant] { color: var(--brilliant); } .mv[data-c=Miss] { color: var(--miss); }
+  .mv[data-c=Brilliant], .mv[data-c=Inaccuracy], .mv[data-c=Mistake], .mv[data-c=Miss], .mv[data-c=Blunder] { font-weight: 700; }
   .mv.current { background: var(--accent); color: var(--accent-text); }
   .mv .dot, .legend .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: 5px; vertical-align: middle; }
   .mv.current .dot { box-shadow: 0 0 0 1.5px var(--accent-text); }
@@ -385,9 +387,13 @@ const texts = {
     inaccuracies: "Unøyaktigheter",
     mistakes: "Feil",
     blunders: "Bukker",
+    misses: "Tapte sjanser",
+    brilliants: "Briljante trekk",
     Inaccuracy: "Unøyaktighet",
     Mistake: "Feil",
     Blunder: "Bukk",
+    Miss: "Tapt sjanse",
+    Brilliant: "Briljant trekk",
     depth: "dybde",
     download: "Last ned den kommenterte PGN-en",
     link: "Lenke til denne analysen",
@@ -489,9 +495,13 @@ const texts = {
     inaccuracies: "Inaccuracies",
     mistakes: "Mistakes",
     blunders: "Blunders",
+    misses: "Misses",
+    brilliants: "Brilliant moves",
     Inaccuracy: "Inaccuracy",
     Mistake: "Mistake",
     Blunder: "Blunder",
+    Miss: "Miss",
+    Brilliant: "Brilliant move",
     depth: "depth",
     download: "Download the annotated PGN",
     link: "Link to this analysis",
@@ -593,9 +603,13 @@ const texts = {
     inaccuracies: "Niedokładności",
     mistakes: "Błędy",
     blunders: "Grube błędy",
+    misses: "Przeoczenia",
+    brilliants: "Błyskotliwe ruchy",
     Inaccuracy: "Niedokładność",
     Mistake: "Błąd",
     Blunder: "Gruby błąd",
+    Miss: "Przeoczenie",
+    Brilliant: "Błyskotliwy ruch",
     depth: "głębokość",
     download: "Pobierz PGN z komentarzami",
     link: "Link do tej analizy",
@@ -1154,7 +1168,9 @@ function render(r, started) {
       + row(t("averageCentipawnLoss"), s => s.averageCentipawnLoss)
       + row(t("inaccuracies"), s => s.inaccuracies)
       + row(t("mistakes"), s => s.mistakes)
-      + row(t("blunders"), s => s.blunders);
+      + row(t("misses"), s => s.misses ?? 0)
+      + row(t("blunders"), s => s.blunders)
+      + row(t("brilliants"), s => s.brilliants ?? 0);
     graph(r.moves || []);
     $("links").innerHTML = `${escapeHtml(r.engine ?? "")}, ${t("depth")} ${escapeHtml(r.depth ?? "")} · `
       + `<a href="/games/${encodeURIComponent(r.id)}/pgn" download="${escapeHtml(r.id)}.pgn">${t("download")}</a> · `
@@ -1192,8 +1208,8 @@ function graph(moves) {
 // marked with its classification. Analyses made before the moves had their positions have the list without the board.
 const startingPosition = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const viewer = { id: null, language: null, moves: [], board: false, start: startingPosition, step: 0, flipped: false };
-const classifications = ["Best", "Good", "Inaccuracy", "Mistake", "Blunder"];
-const symbols = { Inaccuracy: "?!", Mistake: "?", Blunder: "??" };
+const classifications = ["Brilliant", "Best", "Good", "Inaccuracy", "Mistake", "Miss", "Blunder"];
+const symbols = { Brilliant: "!!", Inaccuracy: "?!", Mistake: "?", Miss: "✕", Blunder: "??" };
 
 function showBoard(r) {
   const moves = r.moves || [];
@@ -1253,7 +1269,7 @@ function step(n) {
 function drawBoard(move) {
   const board = squares(move ? move.fen : viewer.start);
   const from = move ? index(move.uci.slice(0, 2)) : -1, to = move ? index(move.uci.slice(2, 4)) : -1;
-  const colour = move && ["Inaccuracy", "Mistake", "Blunder"].includes(move.classification) ? `var(--${move.classification.toLowerCase()})` : null;
+  const colour = move && ["Brilliant", "Inaccuracy", "Mistake", "Miss", "Blunder"].includes(move.classification) ? `var(--${move.classification.toLowerCase()})` : null;
   const view = (file, rank) => viewer.flipped ? [7 - file, rank] : [file, 7 - rank];
   let html = "";
   for (let row = 0; row < 8; row++) {

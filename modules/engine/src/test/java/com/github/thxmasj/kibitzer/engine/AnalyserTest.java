@@ -65,6 +65,44 @@ public class AnalyserTest {
   }
 
   @Test
+  public void findsTheBrilliantQueenSacrificeOfTheOperaGame() {
+    // Morphy against the Duke of Brunswick and Count Isouard, Paris 1858: the queen is given for mate, where the best
+    // other move, Qxb7, wins far less. Searched to the depth of a deployment, since at depth 10 the engine takes Qxb7
+    // for completely winning.
+    var deep = new EngineService(new EngineService.Settings(new Analyser.Settings(path, 18, 1, 16), 1, Duration.ofMinutes(1), null));
+    Analysis analysis = deep.analyse(Pgn.read("""
+        [SetUp "1"]
+        [FEN "4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 1 16"]
+
+        16. Qb8+ Nxb8 17. Rd8# 1-0
+        """));
+    assertThat(analysis.moves()).extracting(Move::classification)
+        .containsExactly(Classification.Brilliant, Classification.Best, Classification.Best);
+    assertThat(analysis.white().brilliants()).isEqualTo(1);
+    assertThat(analysis.annotatedPgn().replaceAll("\\s+", " ")).contains("16. Qb8+!! { [%eval #1] Brilliant. } 16... Nxb8");
+  }
+
+  @Test
+  public void takesNoTradeForASacrifice() {
+    // Bxc6 gives a bishop for a knight, which is no sacrifice
+    Analysis analysis = service.analyse(Pgn.read("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 dxc6 *"));
+    assertThat(analysis.moves()).extracting(Move::classification).doesNotContain(Classification.Brilliant);
+  }
+
+  @Test
+  public void findsTheMissOfAQueenLeftHanging() {
+    // 2...Qh4 leaves the queen to the knight, which 3. d3 doesn't take
+    Analysis analysis = service.analyse(Pgn.read("1. e4 e5 2. Nf3 Qh4 3. d3 *"));
+    assertThat(analysis.moves().get(3).classification()).isEqualTo(Classification.Blunder);
+    Move miss = analysis.moves().get(4);
+    assertThat(miss.classification()).isEqualTo(Classification.Miss);
+    assertThat(miss.best()).isEqualTo("Nxh4");
+    assertThat(analysis.white().misses()).isEqualTo(1);
+    assertThat(analysis.white().blunders()).isZero();
+    assertThat(analysis.annotatedPgn().replaceAll("\\s+", " ")).contains("3. d3 { [%eval ").contains("Miss. Nxh4 was best. } ( 3. Nxh4 )");
+  }
+
+  @Test
   public void startsFromTheFenOfTheGame() {
     Analysis analysis = service.analyse(Pgn.read("""
         [SetUp "1"]

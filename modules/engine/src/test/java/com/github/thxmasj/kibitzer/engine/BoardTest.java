@@ -24,4 +24,12 @@ public class BoardTest {
     assertThat(board.san("h1h8")).isEqualTo("Rh8");
   }
 
+  @Test
+  public void countsTheMaterialOfASideLessTheOther() {
+    // White: a queen, a rook, a bishop and seven pawns; black: a queen, a rook, a bishop, a knight and five pawns
+    var board = new Board("4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 1 16", List.of(), false);
+    assertThat(board.material(true)).isEqualTo(-1);
+    assertThat(board.material(false)).isEqualTo(1);
+  }
+
 }

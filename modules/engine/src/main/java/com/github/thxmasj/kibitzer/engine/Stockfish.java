@@ -52,8 +52,9 @@ final class Stockfish implements AutoCloseable {
     }
   }
 
-  /// The best move of a position and its score, or no move if the game is over
-  record Search(String bestMove, Score score) {}
+  /// The best move of a position and its score, or no move if the game is over, and the line the engine expects,
+  /// from the best move on
+  record Search(String bestMove, Score score, List<String> line) {}
 
   private final Process process;
   private final Writer input;
@@ -111,9 +112,16 @@ final class Stockfish implements AutoCloseable {
 
   /// Searches the position after the moves to the depth
   Search search(String startFen, List<String> moves, int depth) {
+    return search(startFen, moves, depth, List.of());
+  }
+
+  /// Searches the position after the moves to the depth, among the candidates only, or among all moves if there are
+  /// none
+  Search search(String startFen, List<String> moves, int depth, List<String> candidates) {
     position(startFen, moves);
-    send("go depth " + depth);
+    send("go depth " + depth + (candidates.isEmpty() ? "" : " searchmoves " + String.join(" ", candidates)));
     Score score = null;
+    List<String> expected = List.of();
     String bestMove = null;
     for (String line : readUntil(line -> line.startsWith("bestmove"))) {
       if (line.startsWith("info") && !line.contains(" multipv 2")) {
@@ -122,6 +130,9 @@ final class Stockfish implements AutoCloseable {
         if (matcher.find() && (matcher.group(3) == null || score == null)) {
           int value = Integer.parseInt(matcher.group(2));
           score = matcher.group(1).equals("cp") ? new Score(value, null) : new Score(null, value);
+          // The line is last on the info line
+          int pv = line.indexOf(" pv ");
+          expected = pv < 0 ? List.of() : List.of(line.substring(pv + " pv ".length()).strip().split(" +"));
         }
       } else if (line.startsWith("bestmove")) {
         String move = line.split(" ")[1];
@@ -130,7 +141,7 @@ final class Stockfish implements AutoCloseable {
     }
     if (score == null)
       throw new IllegalStateException("The engine gave no score");
-    return new Search(bestMove, score);
+    return new Search(bestMove, score, expected);
   }
 
   private void position(String startFen, List<String> moves) {
