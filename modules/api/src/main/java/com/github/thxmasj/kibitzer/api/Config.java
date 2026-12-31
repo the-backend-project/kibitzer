@@ -20,6 +20,9 @@ import java.util.Map;
 /// @param credentialsKey the key the credentials of the users' models are sealed with, or null for a random one
 /// @param chessCom       the base URI of the published data of chess.com, which the games to pick are read from
 /// @param lichess        the base URI of Lichess, which the games to pick are read from too
+/// @param explorer       the base URI of the opening explorer of Lichess, which the games are searched by their moves in
+/// @param lichessToken   the token of a Lichess account the opening explorer is asked with, or null if the games can't
+///                       be searched
 record Config(
     int port,
     DatabaseClient.Config database,
@@ -35,7 +38,9 @@ record Config(
     Duration summaryTimeout,
     String credentialsKey,
     URI chessCom,
-    URI lichess
+    URI lichess,
+    URI explorer,
+    String lichessToken
 ) {
 
   static Config fromEnvironment(Map<String, String> env) {
@@ -55,12 +60,14 @@ record Config(
         Duration.ofSeconds(Long.parseLong(env.getOrDefault("SUMMARY_TIMEOUT_SECONDS", "300"))),
         blankToNull(env.get("CREDENTIALS_KEY")),
         URI.create(env.getOrDefault("CHESS_COM_URL", "https://api.chess.com/pub")),
-        URI.create(env.getOrDefault("LICHESS_URL", "https://lichess.org"))
+        URI.create(env.getOrDefault("LICHESS_URL", "https://lichess.org")),
+        URI.create(env.getOrDefault("LICHESS_EXPLORER_URL", "https://explorer.lichess.org")),
+        blankToNull(env.get("LICHESS_TOKEN"))
     );
   }
 
   /// The configuration of `migrate`, which needs only the database, and isn't given the secrets of the application,
-  /// such as `LLM_API_KEY`, where it is deployed with deploy-azure
+  /// such as `LLM_API_KEY` and `LICHESS_TOKEN`, where it is deployed with deploy-azure
   static Config forMigration(Map<String, String> env) {
     return new Config(
         0,
@@ -74,6 +81,8 @@ record Config(
         Map.of(),
         null,
         0,
+        null,
+        null,
         null,
         null,
         null,

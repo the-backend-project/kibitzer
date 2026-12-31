@@ -13,7 +13,9 @@
 # else to ghcr.io/the-backend-project, so that the program finds the images of a release on any machine.
 #
 # The API of the language model, llmApi, is set from LLM_API if the stack has none, such as anthropic, and its API key,
-# if the stack's llmApi is set, is read from LLM_API_KEY, or else asked for. The
+# if the stack's llmApi is set, is read from LLM_API_KEY, or else asked for. The token of a Lichess account, which the
+# games of Lichess are searched by their first moves with, lichessToken, is set from LICHESS_TOKEN, if given and the
+# stack has none. The
 # deployment needs curl besides, which calls the function apps provisioning the database and running the migrate admin
 # process, so this checks that it is there.
 set -e
@@ -60,6 +62,8 @@ if [ -n "$(pulumi config get llmApi 2> /dev/null)" ] && ! has llmApiKey; then
   [ -n "$LLM_API_KEY" ] || { echo "No API key given for the language model" >&2; exit 1; }
   printf '%s' "$LLM_API_KEY" | secret llmApiKey
 fi
+
+[ -z "$LICHESS_TOKEN" ] || has lichessToken || printf '%s' "$LICHESS_TOKEN" | secret lichessToken
 
 echo "Stack $stack is configured."
 echo "Deploy the latest release with the workflow deploy.yml, or with:"

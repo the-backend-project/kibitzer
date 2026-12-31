@@ -2,7 +2,8 @@
 
 Kibitzer takes chess games in the Portable Game Notation (PGN), has [Stockfish](https://stockfishchess.org) analyse and
 annotate every move, and then has a language model, run locally or online, comment on the game like a kibitzer: what
-each side did well and badly, and what to improve. Its page is a GUI to paste or upload a game, or pick one of a player's games on chess.com or Lichess, choose the model, the
+each side did well and badly, and what to improve. Its page is a GUI to paste or upload a game, pick one of a player's games on chess.com or Lichess, or find one on Lichess
+by its first moves, played on a board, choose the model, the
 one of the server or one of Anthropic, OpenAI or Gemini with your own API key, and the language, Norwegian, English or
 Polish, which the page is shown in and the game summed up in, and follow the analysis.
 
@@ -70,7 +71,8 @@ The API:
 
 | Endpoint | Description |
 |---|---|
-| `GET /` | The page, a GUI to paste or upload a game, or pick one from chess.com or Lichess, choose the model and the language, and follow its analysis. |
+| `GET /` | The page, a GUI to paste or upload a game, pick one from chess.com or Lichess, or find one on Lichess by its first moves on a board, choose the model and the language, and follow its analysis. |
+| `GET /chess-1.4.0.js` | [chess.js](https://github.com/jhlywa/chess.js), the move generator of the page's board, see [Games of Lichess by their first moves](#games-of-lichess-by-their-first-moves). |
 | `GET /models` | The model configured, if any, as `configured`, and the `providers` a user may choose a model of, as JSON. |
 | `POST /games` | Takes one game in PGN, of at most 64 KB and 600 half-moves, and answers `202 Accepted` with its id, and where to look it up in `Location`, e.g. `/games/0198...`. The headers `LLM-Provider`, `LLM-Model` and `LLM-API-Key` choose a model of a provider with the user's key, and `Summary-Language` the language of the summary, see [Summaries](#summaries). Text which isn't one game in PGN, or a wrong choice of a model or a language, is answered with `400 Bad Request`. |
 | `GET /games/{id}` | The game as JSON: its `status`, as the state above, its `tags`, its `moves` with the evaluation and classification of each, the `white` and `black` play, the `annotatedPgn`, and the `summary` in Markdown, as far as they are done. |
@@ -79,6 +81,8 @@ The API:
 | `GET /chess.com/{user}/games/{yyyy}/{mm}` | The `games` of standard chess the player played that month, the latest first, as JSON: for each its `url`, `endTime`, `timeClass`, `timeControl`, whether it was `rated`, the `white` and `black` player with their `username`, `rating` and `result`, the `color` of the player, the `opening` and the `pgn`. |
 | `GET /lichess/{user}/games` | The latest `games` of standard chess of the player of Lichess, as those of chess.com above, and `until`, the time to ask for the older ones with, if there are any, see [Games of chess.com and Lichess](#games-of-chesscom-and-lichess). |
 | `GET /lichess/{user}/games?until={ms}` | The `games` of the player begun before `until`, in milliseconds since 1970, and `until` for the older ones. |
+| `GET /lichess/explorer/{db}?play={moves}` | What the opening explorer of Lichess has of the position after the `moves`, in UCI separated by commas, e.g. `e2e4,e7e5`, in the database `lichess` or `masters`, as JSON: the `opening`, with its `eco` and `name`, the games won by `white`, drawn, `draws`, and won by `black`, the next `moves`, each with its `uci`, `san`, results and `averageRating`, and the `games`, each with its `id`, `url`, `date`, `white` and `black` player with their `username`, `title` and `rating`, `result`, whether it is one of the `top` games, and its `timeClass` and whether it was `rated`, or the `event` of a game of masters. See [Games of Lichess by their first moves](#games-of-lichess-by-their-first-moves). |
+| `GET /lichess/explorer/{db}/{id}/pgn` | The `pgn` of a game of the opening explorer, as JSON. |
 | `GET /health` | Responds `200 OK` as long as the process is able to serve HTTP. It does not involve the database. |
 
 The engine service:
@@ -150,6 +154,31 @@ its own to both sites, `kibitzer (+https://github.com/the-backend-project/kibitz
 a time. Lichess asks its clients to make one request at a time, and answers `429 Too Many Requests` for a minute to one
 that makes too many. A user name the site doesn't have is answered with `404 Not Found`, and the site failing or
 refusing, Lichess's `429` included, with `502 Bad Gateway`, each with the `error`.
+
+### Games of Lichess by their first moves
+
+A user may also find a game on Lichess by its first moves, played on the board of the page, from the starting position,
+among the rated games played on Lichess or the games of masters over the board. The API asks the
+[opening explorer](https://lichess.org/api#tag/Opening-Explorer) of Lichess, at `https://explorer.lichess.org`, which
+answers with the opening of the position, how the games that reach it ended, the moves played from it, and some of its
+games: of the games on Lichess the top games, of the best players, and the latest, up to four of each, and of the
+games of masters the top 15. A game picked is exported from Lichess, or a game of masters from the explorer, and put
+in the text box, to be analysed as one pasted. A next move of the position plays it on the board and searches again.
+
+The games begin with the moves in the order they are played, as the explorer finds a position by them; it also counts
+the games that reach the position by other moves. The explorer takes the token of a Lichess account, which the API
+sends with every request, so a user needs none: `LICHESS_TOKEN`, a personal token made at
+[lichess.org/account/oauth/token](https://lichess.org/account/oauth/token), with no scopes. Without it, the search is
+answered with `503 Service Unavailable`. Moves that aren't UCI are answered with `400 Bad Request` without asking
+Lichess, and moves Lichess finds illegal with `400 Bad Request` too; a wrong token, Lichess limiting the requests or
+failing, with `502 Bad Gateway`, each with the `error`.
+
+The board plays only legal moves, by [chess.js](https://github.com/jhlywa/chess.js) 1.4.0, under the BSD 2-clause
+license, which the API serves, as the page loads nothing but from the API. It is the file `dist/esm/chess.js` of the
+package on npm, whose SHA-256 is `76c7c34f0e2e9ab076521a5d6fe786a9cce537bb1b6f29d32a9c9970b5b232d2`, kept in
+`modules/api/src/main/resources/com/github/thxmasj/kibitzer/api` with its license, which `PageTest` checks the file
+against. A new version is put there under a path of its own, `chess-<version>.js`, and its SHA-256 recorded in `Page`,
+here and in `build.yml`.
 
 ## Summaries
 
@@ -306,6 +335,8 @@ The API is configured by environment variables, those of the database as for the
 | `USER_LLM_PROVIDERS` | `anthropic,openai,gemini` | The providers a user may choose a model of with a key of their own, or `none`, see [Models of the users](#models-of-the-users) |
 | `CHESS_COM_URL` | `https://api.chess.com/pub` | Base URI of the published data of chess.com, which the games to pick are read from, see [Games of chess.com and Lichess](#games-of-chesscom-and-lichess) |
 | `LICHESS_URL` | `https://lichess.org` | Base URI of Lichess, which the games to pick are read from too |
+| `LICHESS_EXPLORER_URL` | `https://explorer.lichess.org` | Base URI of the opening explorer of Lichess, which the games are found by their first moves in, see [Games of Lichess by their first moves](#games-of-lichess-by-their-first-moves) |
+| `LICHESS_TOKEN` | | The token of a Lichess account, which the opening explorer is asked with, or none to leave the search out |
 | `CREDENTIALS_KEY` | A random key | The key the API keys of the users are sealed with, 32 bytes base64 encoded, e.g. from `openssl rand -base64 32`. The same for every process of the API, and kept secret. |
 
 The engine service is configured by:
@@ -432,6 +463,7 @@ az login
 export PULUMI_BACKEND_URL='azblob://pulumi-state?storage_account=<account>'
 export PULUMI_SECRETS_PROVIDER='azurekeyvault://<vault>.vault.azure.net/keys/pulumi'
 export LLM_API_KEY=<key of Anthropic's API>
+export LICHESS_TOKEN=<token of a Lichess account>
 bin/configure-azure.sh kibitzer
 git add modules/tools/deploy/Pulumi.kibitzer.yaml
 ```
@@ -439,7 +471,7 @@ git add modules/tools/deploy/Pulumi.kibitzer.yaml
 [`bin/configure-azure.sh`](bin/configure-azure.sh) creates the stack with the secrets provider, if it doesn't exist,
 and sets the region, `swedencentral` unless given after the stack, and those settings the stack doesn't have yet:
 `registry`, from `REGISTRY` or else `ghcr.io/the-backend-project`, `engineKey` and `credentialsKey`, made with `openssl rand`, `llmApi` from `LLM_API`, and `llmApiKey`, from
-`LLM_API_KEY` or asked for, if `llmApi` is set. `ConfigurationTest` fails the build while `Pulumi.kibitzer.yaml` lacks a key that `Pulumi.yaml`
+`LLM_API_KEY` or asked for, if `llmApi` is set, and `lichessToken` from `LICHESS_TOKEN`, if it is given. `ConfigurationTest` fails the build while `Pulumi.kibitzer.yaml` lacks a key that `Pulumi.yaml`
 requires.
 
 ### A stack of your own
@@ -471,6 +503,7 @@ provider. These are the settings of the stack, all but the keys optional:
 | `llmApi` | none | `LLM_API` of the API, `anthropic` or `openai`, or none for no summaries. `anthropic` in the stack `kibitzer`. |
 | `llmModel` | the API's | `LLM_MODEL` of the API |
 | `llmApiKey` | none | `LLM_API_KEY` of the API, required for `anthropic`. Secret. |
+| `lichessToken` | none | `LICHESS_TOKEN` of the API, which the games of Lichess are searched by their first moves with, set with `pulumi config set --secret lichessToken`. Secret. |
 | `engineCpu` | `2` | vCPUs of each replica of the engine service, from 1 to 4, which analyses as many games at once, `ENGINE_CONCURRENCY` |
 | `engineLocation` | the stack's | The region of the engine service, such as `uksouth`, for a stack whose region has no capacity for Container Apps (see [The region of the engine service](#the-region-of-the-engine-service)). `uksouth` in the stack `kibitzer`. |
 | `engineMaximumReplicaCount` | `2` | The most replicas of the engine service |

@@ -104,13 +104,15 @@ public final class Deploy {
             .variables(merge(apiVariables, settings.apiEnvironment()))
             // The URL ends with a slash
             .outputs(Map.of("ENGINE_URL", engine.url().applyValue(url -> url.replaceAll("/+$", ""))))
-            .secrets(Output.tuple(settings.engineKey(), settings.credentialsKey(), settings.llmApiKey())
+            .secrets(Output.tuple(settings.engineKey(), settings.credentialsKey(), settings.llmApiKey(), settings.lichessToken())
                 .applyValue(keys -> {
                   Map<String, String> secrets = new LinkedHashMap<>();
                   secrets.put("ENGINE_KEY", keys.t1);
                   secrets.put("CREDENTIALS_KEY", keys.t2);
                   if (!keys.t3.isEmpty())
                     secrets.put("LLM_API_KEY", keys.t3);
+                  if (!keys.t4.isEmpty())
+                    secrets.put("LICHESS_TOKEN", keys.t4);
                   return secrets;
                 })))
         .scale(scale().maximumInstanceCount(settings.apiMaximumInstanceCount()))
