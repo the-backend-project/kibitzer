@@ -201,6 +201,12 @@ package on npm, whose SHA-256 is `76c7c34f0e2e9ab076521a5d6fe786a9cce537bb1b6f29
 against. A new version is put there under a path of its own, `chess-<version>.js`, and its SHA-256 recorded in `Page`,
 here and in `build.yml`.
 
+The boards draw their pieces with the set `cburnett` by Colin M.L. Burnett, which Lichess and Wikipedia use too, from
+[Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces), under the BSD license (it is also
+under the GPL and the GFDL), inlined as SVG in the page's style. The squares, the move played highlighted, the
+coordinates in the squares and the classification marked on the square moved to and in the list of the moves follow
+the look of the big chess sites.
+
 ## Summaries
 
 Once a game is analysed, the language model is asked to sum it up for the players, with an overview, what went well,
