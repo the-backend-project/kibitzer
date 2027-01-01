@@ -393,9 +393,11 @@ Functions or Azure Container Apps, takes an image built by CI for a known versio
 made for each pull request merged that changes what kibitzer runs, see
 [Deploying each merged pull request](#deploying-each-merged-pull-request), or by someone who can write to the
 repository, from `main` once its build has passed, by creating a GitHub release whose tag is the version, without a `v`.
-The workflow `release.yml` then sets the version of the modules to the tag,
-builds the jars, and builds and pushes each image for `linux/amd64`, without quick build mode, labelled with the
-repository and the version:
+The workflow `release.yml` then publishes the images with the reusable workflow `publish.yml` of
+[the-backend-project/agents](https://github.com/the-backend-project/agents#publishing-a-release), which sets the
+version of the modules to the tag, builds the jars, and builds each image for `linux/amd64`, without quick build mode,
+labelled with the repository and the version, and pushes it with the tool of
+[publish](https://github.com/the-backend-project/publish):
 
 | Image | Built from |
 |---|---|
@@ -405,7 +407,7 @@ repository and the version:
 The images are built in parallel, one job each, and the summary of the release's run lists the digest of each image,
 by which a deployment pins the image it runs, as a tag can be pushed again. A push which ghcr.io denies is tried again
 up to three times, 30, 60 and 90 seconds later, as it denies the first push of a new package while it sets the package
-up. If an image still fails to build or push, re-run the failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
+up, and so is a request that fails otherwise in a way that passes. If an image still fails to build or push, re-run the failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
 pushed, and the workflow's token can't change that, so after the first release an owner of the organization makes both
 packages public, under Package settings, Danger Zone, Change visibility, as for the images of the backend project.
 Once both images are published, `release.yml` deploys the release to Azure, as in
