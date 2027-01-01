@@ -7,6 +7,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import com.github.thxmasj.kibitzer.Analysis.Classification;
 import com.github.thxmasj.kibitzer.Analysis.Move;
 import com.github.thxmasj.kibitzer.Analysis.Side;
+import com.github.thxmasj.kibitzer.Language.Section;
 import com.github.thxmasj.backend.core.DataType;
 import com.github.thxmasj.backend.core.Validated;
 import com.github.thxmasj.backend.http.Headers;
@@ -150,21 +151,33 @@ public record LanguageModel(String api, URI uri, String model, String apiKey, St
     return status == 408 || status == 409 || status == 429 || status >= 500;
   }
 
+  /// The instructions to the model, which names the sections by their headings in the language, if it is one of the
+  /// [Language]s, or else asks for the English headings to be translated, as the model keeps the headings it is given
   String systemPrompt() {
+    Language known = Language.ofTitle(language);
+    Language headings = known != null ? known : Language.English;
     return """
         You are an experienced chess coach. You are given a game with Stockfish's analysis of every move. Sum up the \
-        game for the players, in %s, in Markdown, in at most 500 words, with these sections:
+        game for the players, in %1$s, in Markdown, in at most 500 words, with these sections, %2$s:
 
-        1. **Overview**: the opening, how the game went and what decided it.
-        2. **What went well**: the strong moves and good decisions of each side.
-        3. **What went wrong**: the inaccuracies, mistakes, misses and blunders that mattered, with the move \
+        1. **%3$s**: the opening, how the game went and what decided it.
+        2. **%4$s**: the strong moves and good decisions of each side.
+        3. **%5$s**: the inaccuracies, mistakes, misses and blunders that mattered, with the move \
         played, the better move and why it was better. A miss is a move that didn't make use of the opponent's \
         mistake.
-        4. **What to improve**: two or three concrete things each player should work on, from the patterns in the \
+        4. **%6$s**: two or three concrete things each player should work on, from the patterns in the \
         game.
 
-        Base everything on the analysis: don't make up moves or evaluations. Give moves in standard algebraic \
-        notation with their move numbers, e.g. 14...Nxe4. The evaluations are in pawns from white's side.""".formatted(language);
+        Write all of it in %1$s, the headings too. Base everything on the analysis: don't make up moves or \
+        evaluations. Give moves in standard algebraic notation with their move numbers, e.g. 14...Nxe4. The \
+        evaluations are in pawns from white's side.""".formatted(
+        language,
+        known != null ? "with these headings" : "with these headings translated into " + language,
+        headings.heading(Section.Overview),
+        headings.heading(Section.WentWell),
+        headings.heading(Section.WentWrong),
+        headings.heading(Section.ToImprove)
+    );
   }
 
   String userPrompt(Analysis analysis) {
