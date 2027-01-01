@@ -69,8 +69,10 @@ public final class Games {
 
   /// What a lookup of a game answers with
   ///
-  /// @param status  the state of the game, e.g. `Summarised`
-  /// @param error   why the game could not be analysed, if it was refused
+  /// @param status   the state of the game, e.g. `Summarised`
+  /// @param language the code of the [Language] its submission chose to have it summed up in, e.g. `pl`, or null for
+  ///                 the language configured
+  /// @param error    why the game could not be analysed, if it was refused
   public record Report(
       UUID id,
       String status,
@@ -84,6 +86,7 @@ public final class Games {
       String annotatedPgn,
       String summary,
       String summaryModel,
+      String language,
       String error
   ) {}
 
@@ -355,6 +358,7 @@ public final class Games {
     Analysis analysis = log.lastIfExists(GameAnalysed).or(() -> log.lastIfExists(GameAnalysedOnly)).orElse(null);
     Summary summary = log.lastIfExists(GameSummarised).orElse(null);
     String error = log.lastIfExists(AnalysisRefused).orElse(null);
+    String language = log.one(GameSubmitted).language();
     if (analysis == null) {
       var tags = new LinkedHashMap<String, String>();
       try {
@@ -362,7 +366,7 @@ public final class Games {
       } catch (IllegalArgumentException _) {
         // Submitted games are valid
       }
-      return new Report(log.entityId(), state.name(), tags, null, null, null, null, null, new ArrayList<>(), null, null, null, error);
+      return new Report(log.entityId(), state.name(), tags, null, null, null, null, null, new ArrayList<>(), null, null, null, language, error);
     }
     return new Report(
         log.entityId(),
@@ -377,6 +381,7 @@ public final class Games {
         analysis.annotatedPgn(),
         summary != null ? summary.text() : null,
         summary != null ? summary.model() : null,
+        language,
         null
     );
   }

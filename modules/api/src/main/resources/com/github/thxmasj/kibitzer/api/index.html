@@ -306,6 +306,7 @@
       <h2 data-t="summary"></h2>
       <div id="summary" class="summary"></div>
       <p id="summaryModel" class="meta"></p>
+      <p id="summaryLanguage" class="meta" hidden></p>
     </section>
   </div>
 </main>
@@ -432,7 +433,9 @@ const texts = {
     positionAfter: "Stillingen etter {move}",
     Best: "Beste trekk",
     Good: "Godt trekk",
-    by: "Av {model}"
+    by: "Av {model}",
+    writtenIn: "Oppsummeringen er skrevet på {written}. Send inn partiet på nytt for å få den på {chosen}.",
+    in_no: "norsk", in_en: "engelsk", in_pl: "polsk"
   },
   en: {
     language: "Language",
@@ -545,7 +548,9 @@ const texts = {
     positionAfter: "The position after {move}",
     Best: "Best move",
     Good: "Good move",
-    by: "By {model}"
+    by: "By {model}",
+    writtenIn: "The summary is written in {written}. Submit the game again to have it in {chosen}.",
+    in_no: "Norwegian", in_en: "English", in_pl: "Polish"
   },
   pl: {
     language: "Język",
@@ -658,7 +663,9 @@ const texts = {
     positionAfter: "Pozycja po {move}",
     Best: "Najlepszy ruch",
     Good: "Dobry ruch",
-    by: "Model: {model}"
+    by: "Model: {model}",
+    writtenIn: "Podsumowanie jest napisane {written}. Prześlij partię ponownie, aby otrzymać je {chosen}.",
+    in_no: "po norwesku", in_en: "po angielsku", in_pl: "po polsku"
   }
 };
 let language = texts[localStorage.getItem("kibitzer.language")] ? localStorage.getItem("kibitzer.language") : "no";
@@ -1265,7 +1272,12 @@ function render(r, started) {
   if (r.summary) {
     $("summarySection").hidden = false;
     $("summary").innerHTML = markdown(r.summary);
+    $("summary").lang = r.language ?? "";
     $("summaryModel").textContent = r.summaryModel ? t("by", { model: r.summaryModel }) : "";
+    // The summary stays in the language it was written in when another is chosen, which only a new submission changes
+    const other = r.language && r.language !== language && texts[r.language];
+    $("summaryLanguage").hidden = !other;
+    $("summaryLanguage").textContent = other ? t("writtenIn", { written: t("in_" + r.language), chosen: t("in_" + language) }) : "";
   }
 }
 

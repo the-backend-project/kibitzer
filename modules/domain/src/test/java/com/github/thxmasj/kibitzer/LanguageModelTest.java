@@ -50,6 +50,22 @@ public class LanguageModelTest {
   }
 
   @Test
+  public void theSectionsAreNamedInTheLanguageChosen() {
+    var model = new LanguageModel(LanguageModel.OpenAi, URI.create("http://localhost:11434/v1"), "qwen3:14b", null, "Norwegian", 1000);
+    assertThat(model.systemPrompt())
+        .contains("**Oversikt**", "**Hva gikk bra**", "**Hva gikk galt**", "**Hva kan forbedres**", "the headings too")
+        .doesNotContain("**Overview**", "**What went well**", "translated");
+    assertThat(model.in(Language.Polish.title()).systemPrompt())
+        .contains("**Przegląd**", "**Co poszło dobrze**", "**Co poszło źle**", "**Co poprawić**")
+        .doesNotContain("**Overview**");
+    assertThat(model.in(Language.English.title()).systemPrompt())
+        .contains("**Overview**", "**What went well**", "**What went wrong**", "**What to improve**")
+        .doesNotContain("translated");
+    // A language configured which can't be chosen has the headings translated by the model
+    assertThat(model.in("German").systemPrompt()).contains("in German", "**Overview**", "with these headings translated into German");
+  }
+
+  @Test
   public void theTextOfTheResponseIsTheSummary() {
     assertThat(LanguageModel.parse(response(200, """
         {"model": "claude-opus-5-5", "stop_reason": "end_turn",
