@@ -86,9 +86,13 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' 'localhost:8080/lichess/explorer/lichess?play=e2e4')" = 503
       # The native image reads chess.com, from a runner on Azure, which deployments run on too
       - name: Check that it reads the games of a player of chess.com
+        # The latest month may have no games yet, early in a month, so the one before it counts too
         run: |
-          month=$(curl -sf localhost:8080/chess.com/hikaru/games | jq -er '.months[0]')
-          curl -sf "localhost:8080/chess.com/hikaru/games/$month" | jq -e '(.games | length) > 0 and (.games[0].pgn | length) > 0'
+          for month in $(curl -sf localhost:8080/chess.com/hikaru/games | jq -er '.months[:2][]'); do
+            curl -sf "localhost:8080/chess.com/hikaru/games/$month" \
+              | jq -e '(.games | length) > 0 and (.games[0].pgn | length) > 0' && exit 0
+          done
+          exit 1
       - name: Check that it reads the games of a player of Lichess
         run: |
           curl -sf localhost:8080/lichess/DrNykterstein/games | jq -e '(.games | length) > 0 and (.games[0].pgn | length) > 0 and .until > 0'
