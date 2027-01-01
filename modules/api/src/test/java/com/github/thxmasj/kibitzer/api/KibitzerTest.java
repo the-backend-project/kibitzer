@@ -202,6 +202,8 @@ public class KibitzerTest {
     assertThat(report.path("moves").path(1).path("fen").asString()).startsWith("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/");
     assertThat(report.path("summary").asString()).isEqualTo("**Oversikt**: Svart overså matt.");
     assertThat(report.path("summaryModel").asString()).isEqualTo("local-model");
+    // It chose no language, so it is written in the one configured
+    assertThat(report.path("language").isString()).isFalse();
 
     // The model is asked in the language configured, with the analysis, and its key is added by the client
     String request = modelRequests.stream().filter(r -> r.contains("Scholar")).findFirst().orElseThrow();
@@ -249,11 +251,31 @@ public class KibitzerTest {
         .POST(BodyPublishers.ofString(game.replace("Victim", "Polish reader")))
         .build());
     assertThat(response.statusCode()).isEqualTo(202);
-    await(response.headers().firstValue("Location").orElseThrow(), "Summarised");
+    JsonNode report = await(response.headers().firstValue("Location").orElseThrow(), "Summarised");
+    assertThat(report.path("language").asString()).isEqualTo("pl");
 
-    // The model configured is asked in the language chosen, instead of the one configured
+    // The model configured is asked in the language chosen, headings included, instead of the one configured
     String request = modelRequests.stream().filter(r -> r.contains("Polish reader")).findFirst().orElseThrow();
-    assertThat(request).contains("in Polish").doesNotContain("in Norwegian");
+    assertThat(request).contains("in Polish", "Przegląd").doesNotContain("in Norwegian", "Oversikt");
+  }
+
+  @Test
+  public void whenAGameChoosesAModelOfAProviderAndALanguageThenTheModelIsAskedInIt() throws Exception {
+    HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/games"))
+        .header("Content-Type", "application/x-chess-pgn")
+        .header("Summary-Language", "en")
+        .header("LLM-Provider", "gemini")
+        .header("LLM-Model", "gemini-test")
+        .header("LLM-API-Key", "the-users-key")
+        .POST(BodyPublishers.ofString(game.replace("Victim", "English reader")))
+        .build());
+    assertThat(response.statusCode()).isEqualTo(202);
+    JsonNode report = await(response.headers().firstValue("Location").orElseThrow(), "Summarised");
+    assertThat(report.path("language").asString()).isEqualTo("en");
+
+    // The user's model is asked in the language chosen, headings included, instead of the one configured
+    String request = providerRequests.stream().filter(r -> r.contains("English reader")).findFirst().orElseThrow();
+    assertThat(request).contains("\"model\":\"gemini-test\"", "in English", "What went well").doesNotContain("in Norwegian", "Oversikt");
   }
 
   @Test

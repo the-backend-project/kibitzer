@@ -77,7 +77,7 @@ The API:
 | `GET /chess-1.4.0.js` | [chess.js](https://github.com/jhlywa/chess.js), the move generator of the page's board, see [Games of Lichess by their first moves](#games-of-lichess-by-their-first-moves). |
 | `GET /models` | The model configured, if any, as `configured`, and the `providers` a user may choose a model of, as JSON. |
 | `POST /games` | Takes one game in PGN, of at most 64 KB and 600 half-moves, and answers `202 Accepted` with its id, and where to look it up in `Location`, e.g. `/games/0198...`. The headers `LLM-Provider`, `LLM-Model` and `LLM-API-Key` choose a model of a provider with the user's key, and `Summary-Language` the language of the summary, see [Summaries](#summaries). Text which isn't one game in PGN, or a wrong choice of a model or a language, is answered with `400 Bad Request`. |
-| `GET /games/{id}` | The game as JSON: its `status`, as the state above, its `tags`, its `moves` with the evaluation and classification of each, the move and the best one in UCI notation, and the position after it in FEN, the `white` and `black` play, the `annotatedPgn`, and the `summary` in Markdown, as far as they are done. |
+| `GET /games/{id}` | The game as JSON: its `status`, as the state above, its `tags`, its `moves` with the evaluation and classification of each, the move and the best one in UCI notation, and the position after it in FEN, the `white` and `black` play, the `annotatedPgn`, and the `summary` in Markdown, as far as they are done, with the `language` its submission chose, if any. |
 | `GET /games/{id}/pgn` | The annotated game in PGN, or `409 Conflict` if it isn't analysed. |
 | `GET /chess.com/{user}/games` | The `months` the player of chess.com has games in, as `yyyy/mm`, the latest first, as JSON, see [Games of chess.com and Lichess](#games-of-chesscom-and-lichess). |
 | `GET /chess.com/{user}/games/{yyyy}/{mm}` | The `games` of standard chess the player played that month, the latest first, as JSON: for each its `url`, `endTime`, `timeClass`, `timeControl`, whether it was `rated`, the `white` and `black` player with their `username`, `rating` and `result`, the `color` of the player, the `opening` and the `pgn`. |
@@ -201,12 +201,19 @@ package on npm, whose SHA-256 is `76c7c34f0e2e9ab076521a5d6fe786a9cce537bb1b6f29
 against. A new version is put there under a path of its own, `chess-<version>.js`, and its SHA-256 recorded in `Page`,
 here and in `build.yml`.
 
+The boards draw their pieces with the set `cburnett` by Colin M.L. Burnett, which Lichess and Wikipedia use too, from
+[Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces), under the BSD license (it is also
+under the GPL and the GFDL), inlined as SVG in the page's style. The squares, the move played highlighted, the
+coordinates in the squares and the classification marked on the square moved to and in the list of the moves follow
+the look of the big chess sites.
+
 ## Summaries
 
 Once a game is analysed, the language model is asked to sum it up for the players, with an overview, what went well,
 what went wrong and what to improve, from the analysis: the tags, the play of each side, the brilliant moves, the
 inaccuracies, mistakes, misses and blunders with the best moves, and the annotated game. The summary is in Markdown, in the language the user chose,
-or else in the language configured, `SUMMARY_LANGUAGE`.
+or else in the language configured, `SUMMARY_LANGUAGE`, its section headings too: the model is given the headings in
+each language that can be chosen, and asked to translate the English ones into any other language configured.
 
 A user chooses the language on the page, which is shown in it too, Norwegian by default, or by the header
 `Summary-Language` of `POST /games` with its code:
@@ -216,6 +223,10 @@ A user chooses the language on the page, which is shown in it too, Norwegian by 
 | `no` | Norwegian |
 | `en` | English |
 | `pl` | Polish |
+
+A summary stays in the language it was written in. A game looked up has the code of the language its submission chose
+in `language`, and when another language is chosen on the page with the game shown, the page says which language the
+summary is in and that submitting the game again gives it in the language chosen.
 
 Two APIs are supported, by `LLM_API`:
 
@@ -382,9 +393,11 @@ Functions or Azure Container Apps, takes an image built by CI for a known versio
 made for each pull request merged that changes what kibitzer runs, see
 [Deploying each merged pull request](#deploying-each-merged-pull-request), or by someone who can write to the
 repository, from `main` once its build has passed, by creating a GitHub release whose tag is the version, without a `v`.
-The workflow `release.yml` then sets the version of the modules to the tag,
-builds the jars, and builds and pushes each image for `linux/amd64`, without quick build mode, labelled with the
-repository and the version:
+The workflow `release.yml` then publishes the images with the reusable workflow `publish.yml` of
+[the-backend-project/agents](https://github.com/the-backend-project/agents#publishing-a-release), which sets the
+version of the modules to the tag, builds the jars, and builds each image for `linux/amd64`, without quick build mode,
+labelled with the repository and the version, and pushes it with the tool of
+[publish](https://github.com/the-backend-project/publish):
 
 | Image | Built from |
 |---|---|
@@ -394,7 +407,7 @@ repository and the version:
 The images are built in parallel, one job each, and the summary of the release's run lists the digest of each image,
 by which a deployment pins the image it runs, as a tag can be pushed again. A push which ghcr.io denies is tried again
 up to three times, 30, 60 and 90 seconds later, as it denies the first push of a new package while it sets the package
-up. If an image still fails to build or push, re-run the failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
+up, and so is a request that fails otherwise in a way that passes. If an image still fails to build or push, re-run the failed jobs of the run, which build and push only their images. A package on ghcr.io is private when it is first
 pushed, and the workflow's token can't change that, so after the first release an owner of the organization makes both
 packages public, under Package settings, Danger Zone, Change visibility, as for the images of the backend project.
 Once both images are published, `release.yml` deploys the release to Azure, as in
